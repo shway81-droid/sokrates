@@ -292,3 +292,30 @@ test("prompt: the summary adds no facts the student did not say", () => {
   assert.match(E.SYSTEM_PROMPT, /보태지 않/);
   assert.match(E.SYSTEM_PROMPT, /nextQuestion[^\n]*퀴즈/);
 });
+
+// ---- 웹앱판에서 실제 Haiku 점검으로 찾은 두 가지(2026-11-30) ----
+test("a hold after 'I'm not sure my idea is right' is asked again with revisit in view, not as 'ask an easier question'", async () => {
+  const { fake, s } = make([CHECK, V("hold"), V("revisit")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("어... 그럼 제가 말한 게 맞는지 잘 모르겠어요.");
+  assert.equal(st.verdict, "revisit"); assert.equal(fake.calls.length, 3);
+  assert.match(lastText(fake), /의심/); assert.doesNotMatch(lastText(fake), /쉬운 질문/);
+});
+test("in reason mode, a hold with a question left is asked again once (strong allowed)", async () => {
+  const { fake, s } = make([REASON, V("hold"), V("strong")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("북한은 힘으로 통일하려고 쳐들어왔어요");
+  assert.equal(st.verdict, "strong"); assert.equal(fake.calls.length, 3); assert.match(lastText(fake), /까닭/);
+});
+test("in reason mode, a second hold is kept", async () => {
+  const { fake, s } = make([REASON, V("hold"), V("hold")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("그냥 그랬어요");
+  assert.equal(st.verdict, "hold"); assert.equal(fake.calls.length, 3); assert.equal(st.fallbacks, 0);
+});
+test("in counter mode, a hold after a real answer is not asked again", async () => {
+  const { fake, s } = make([CHECK, V("hold")]);
+  await s.submitItems(three);
+  assert.equal((await s.submitAnswer("그래도 1953년에 끝났어요")).verdict, "hold");
+  assert.equal(fake.calls.length, 2);
+});

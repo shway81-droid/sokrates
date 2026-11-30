@@ -134,6 +134,7 @@
   const FORBIDDEN = /틀렸|정답|오답|반례/;
   const SUMMARY_MAX = 45;
   const DONT_KNOW = /모르|몰라/;
+  const SELF_DOUBT = /맞는지|맞나|헷갈|아닌가|아닐지/; // 처음 생각을 스스로 의심하는 말
   const SAID_IT =/(말했|떠올렸|기억했|기억해\s?냈)어요$/;
   const squash = (t) => String(t).replace(/[\s.]/g, "");
 
@@ -253,11 +254,15 @@
       state.phase = "asking";
     }
 
-    // 질문이 남았는데 "모르겠어요" 바로 뒤에 hold로 끝내면, 더 쉬운 질문을 내도록 한 번만 다시 받습니다.
+    // 질문이 남았는데 hold로 끝내면 한 번만 다시 받습니다(doNext는 질문이 남았을 때만 부릅니다).
+    // 웹앱판(methods/elenchus.js)에서 실제 Haiku 점검으로 찾은 것과 같은 규칙입니다(2026-11-30).
     function earlyHoldProblem(out) {
+      if (out.stage !== "verdict" || out.verdict !== "hold") return null;
       const last = state.turns.at(-1);
-      if (out.stage === "verdict" && out.verdict === "hold" && last && DONT_KNOW.test(last.a))
-        return "학생이 모르겠다고 했고 질문이 남았음 — 판정하지 말고 더 쉬운 질문을 내기";
+      // "제가 말한 게 맞는지 모르겠어요"는 답을 몰라서가 아니라 처음 생각을 의심한 말입니다.
+      if (last && SELF_DOUBT.test(last.a)) return "학생이 처음 생각이 맞는지 스스로 의심했음 — 이런 말은 revisit으로 보기";
+      if (last && DONT_KNOW.test(last.a)) return "학생이 모르겠다고 했고 질문이 남았음 — 판정하지 말고 더 쉬운 질문을 내기";
+      if (state.mode === "reason") return "이유 묻기에서 질문이 남았는데 판정 보류 — 학생 답에 자료와 맞는 까닭이 있으면 strong, 까닭이 모자라면 판정하지 말고 그 까닭을 찾게 하는 질문을 내기";
       return null;
     }
 
