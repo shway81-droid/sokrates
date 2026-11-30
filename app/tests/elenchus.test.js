@@ -36,7 +36,7 @@ test("check result shown", async () => {
   assert.equal(st.question, CHECK.question); assert.equal(st.maxQuestions, 3);
 });
 test("counter flow ends after 3 answers", async () => {
-  const { fake, s } = make([CHECK, Q("정전은 끝낸 것일까요, 멈춘 것일까요?"), Q("휴전선은 왜 지금도 있을까요?"), V("revisit")]);
+  const { fake, s } = make([CHECK, Q("정전은 전쟁을 끝낸 것일까요?"), Q("휴전선은 왜 지금도 있을까요?"), V("revisit")]);
   await s.submitItems(three); await s.submitAnswer("1"); await s.submitAnswer("2");
   const st = await s.submitAnswer("3");
   assert.equal(st.phase, "done"); assert.equal(st.turns.length, 3); assert.equal(st.verdict, "revisit");
@@ -108,7 +108,7 @@ test("retry after error repeats the call", async () => {
   assert.equal(st.phase, "asking"); assert.equal(st.question, CHECK.question);
 });
 test("ignores answer while pending", async () => {
-  const { s } = make([CHECK, Q("정전은 끝낸 것일까요, 멈춘 것일까요?")]);
+  const { s } = make([CHECK, Q("정전은 전쟁을 끝낸 것일까요?")]);
   await s.submitItems(three);
   const p1 = s.submitAnswer("a");
   const st2 = await s.submitAnswer("b");
@@ -133,7 +133,7 @@ test("prompt carries scope and items", async () => {
   assert.ok(msgText(req).includes(three[2]));
 });
 test("later prompt carries turns", async () => {
-  const { fake, s } = make([CHECK, Q("정전은 끝낸 것일까요, 멈춘 것일까요?")]);
+  const { fake, s } = make([CHECK, Q("정전은 전쟁을 끝낸 것일까요?")]);
   await s.submitItems(three); await s.submitAnswer("정전 협정이요");
   assert.ok(msgText(fake.calls[1]).includes("정전 협정이요"));
   assert.equal(fake.calls[1].schema, E.SCHEMAS.next);
@@ -221,10 +221,10 @@ test("prompt: summary rules for each line", () => {
 // 까닭을 알려 주되, 다시 낼 때는 질문만 낼 수 있게 해서 판정으로 넘어가지 못하게 합니다.
 test("a failed question is retried with its reason, and the retry can only be a question", async () => {
   const longQ = Q("가".repeat(60) + "요?");
-  const { fake, s } = make([CHECK, longQ, Q("정전은 끝낸 것일까요, 멈춘 것일까요?")]);
+  const { fake, s } = make([CHECK, longQ, Q("정전은 전쟁을 끝낸 것일까요?")]);
   await s.submitItems(three);
   const st = await s.submitAnswer("정전 협정이요");
-  assert.equal(st.question, "정전은 끝낸 것일까요, 멈춘 것일까요?");
+  assert.equal(st.question, "정전은 전쟁을 끝낸 것일까요?");
   const retry = msgText(fake.calls[2]);
   assert.ok(retry.includes("검사에 걸렸") && retry.includes("62자"), retry);
   assert.deepEqual(fake.calls[2].schema.properties.stage.enum, ["question"]);
@@ -340,7 +340,7 @@ test("summary rules say what the second line is after a retry with no counterexa
 
 // 차시마다 같은 단원 개념 글은 메시지 첫 블록에 두고 캐시합니다. 학생마다 다른 글만 둘째 블록에 둡니다.
 test("unit context is the cached first block of the message", async () => {
-  const { fake, s } = make([CHECK, Q("정전은 끝낸 것일까요, 멈춘 것일까요?"), V("revisit")]);
+  const { fake, s } = make([CHECK, Q("정전은 전쟁을 끝낸 것일까요?"), V("revisit")]);
   await s.submitItems(three); await s.submitAnswer("1"); await s.submitAnswer("2");
   const [ctx, rest] = fake.calls[0].messages[0].content;
   assert.ok(ctx.text.includes("[반례에 쓸 수 있는 범위: 교과서A]"));
@@ -398,4 +398,102 @@ test("prompt: being able to build a counter question is no reason to mark think"
   const start = p.indexOf("[반례 질문 만드는 법]");
   const firstRule = p.slice(start).split(/\r?\n/)[1];
   assert.ok(firstRule.includes('이미 "think"로 정한 항목에만'), firstRule);
+});
+
+// ---- 아티팩트판에서 가져온 원칙 검사(가상 학생 100명 비교, 2026-11-27) ----
+// 화면에 띄울 수 있는 모양(guard)과 달리, 원칙에 걸리면 까닭을 알려 한 번만 다시 받고
+// 다시 받은 답에 남아 있어도 그 답을 씁니다. 기본값으로 바꾸지 않아 Haiku에서도 수업이 덜 끊깁니다.
+const lastNote = (fake) => msgText(fake.calls.at(-1));
+const VS = (lines, v = "hold") => ({ stage: "verdict", question: "", verdict: v, summary: lines });
+
+test("principle: a think item with mode retry is asked again for counter", async () => {
+  const bad = { stage: "check", checks: ["think", "outside", "ok"], target: 1, mode: "retry", question: "오늘 배운 것 중에서 하나 더 말해 볼까요?" };
+  const good = { stage: "check", checks: ["think", "outside", "ok"], target: 0, mode: "counter", question: "북한만 전쟁을 했을까요?" };
+  const { fake, s } = make([bad, good]);
+  const st = await s.submitItems(three);
+  assert.equal(fake.calls.length, 2); assert.match(lastNote(fake), /mode는 counter/);
+  assert.equal(st.mode, "counter"); assert.equal(st.target, 0); assert.equal(st.fallbacks, 0);
+});
+test("principle: an outside item with mode reason is asked again for retry", async () => {
+  const bad = { stage: "check", checks: ["ok", "outside", "ok"], target: 0, mode: "reason", question: "왜 그렇게 되었을까요?" };
+  const good = { stage: "check", checks: ["ok", "outside", "ok"], target: 1, mode: "retry", question: "오늘 배운 것 중에서 하나 더 말해 볼까요?" };
+  const { fake, s } = make([bad, good]);
+  const st = await s.submitItems(three);
+  assert.match(lastNote(fake), /mode는 retry/); assert.equal(st.mode, "retry");
+});
+test("principle: asked once only — a second answer that still breaks it is kept, not the default", async () => {
+  const bad = { stage: "check", checks: ["ok", "outside", "ok"], target: 0, mode: "reason", question: "왜 그렇게 되었을까요?" };
+  const { fake, s } = make([bad, bad]);
+  const st = await s.submitItems(three);
+  assert.equal(fake.calls.length, 2); assert.equal(st.mode, "reason"); assert.equal(st.question, bad.question);
+  assert.equal(st.fallbacks, 0);
+});
+test("principle: a hold right after 'I don't know' with questions left is asked again as a question", async () => {
+  const { fake, s } = make([CHECK, V("hold"), Q("전쟁이 멈추면 다시 싸울 수도 있을까요?")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("잘 모르겠어요");
+  assert.equal(st.phase, "asking"); assert.equal(st.question, "전쟁이 멈추면 다시 싸울 수도 있을까요?");
+  assert.equal(fake.calls.at(-1).schema, E.SCHEMAS.question); assert.match(lastNote(fake), /모르겠다고/);
+});
+test("principle: a hold after a real answer is not asked again", async () => {
+  const { fake, s } = make([CHECK, V("hold")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("그래도 1953년에 끝났어요");
+  assert.equal(st.verdict, "hold"); assert.equal(fake.calls.length, 2);
+});
+test("principle: with no questions left, a hold after 'I don't know' stands", async () => {
+  const { fake, s } = make([CHECK, Q("휴전선은 왜 지금도 있을까요?"), Q("다시 싸울 수도 있을까요?"), V("hold")]);
+  await s.submitItems(three); await s.submitAnswer("1"); await s.submitAnswer("2");
+  const st = await s.submitAnswer("몰라요");
+  assert.equal(st.verdict, "hold"); assert.equal(fake.calls.length, 4);
+});
+test("principle: if the easier question keeps failing the guard, the AI's own hold is kept", async () => {
+  const longQ = Q("가".repeat(60) + "?");
+  const { fake, s } = make([CHECK, V("hold"), longQ, longQ]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("모르겠어요");
+  assert.equal(fake.calls.length, 4); assert.equal(st.verdict, "hold");
+  assert.deepEqual(st.summary, V("hold").summary); assert.equal(st.fallbacks, 0);
+});
+test("principle: a summary line that only says what the student said is asked again", async () => {
+  const fixed = VS(["북한이 남침해 전쟁이 시작되었다", "1953년에는 싸움이 멈추었다", "정전과 종전은 어떻게 다를까요?"], "revisit");
+  const { fake, s } = make([CHECK, VS(["북한의 남침을 말했어요", "1953년에는 싸움이 멈추었다", "정전과 종전은 어떻게 다를까요?"], "revisit"), fixed]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("아, 멈춘 거네요");
+  assert.match(lastNote(fake), /말했어요/); assert.match(lastNote(fake), /판정은 그대로/);
+  assert.deepEqual(st.summary, fixed.summary);
+});
+test("principle: a joke item copied into the summary is asked again", async () => {
+  const items = ["북한이 남침했다", "급식 치킨이 맛있었다", "전쟁은 1953년에 끝났다"];
+  const check = { stage: "check", checks: ["ok", "outside", "think"], target: 2, mode: "counter", question: "전쟁이 끝났다면 왜 휴전선이 있을까요?" };
+  const copied = VS(["북한이 남침했다", "급식에 나온 치킨은 맛있었다", "정전과 종전은 어떻게 다를까요?"]);
+  const clean = VS(["북한이 남침했다", "1953년에 전쟁이 끝났다고 생각했어요", "정전과 종전은 어떻게 다를까요?"]);
+  const fake = fakeLLM([check, copied, clean]);
+  const s = E.createSession({ topic: mini, textbookId: "a", llm: fake });
+  await s.submitItems(items);
+  const st = await s.submitAnswer("그래도 끝났어요");
+  assert.match(lastNote(fake), /주제와 관계없는 말/); assert.deepEqual(st.summary, clean.summary);
+});
+test("principle: a next-time question that lists choices is asked again", async () => {
+  const choice = VS(["북한이 남침했다", "1953년에는 싸움이 멈추었다", "정전일까요, 종전일까요?"], "revisit");
+  const { fake, s } = make([CHECK, choice, V("revisit")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("아, 멈춘 거네요");
+  assert.match(lastNote(fake), /고르게/); assert.deepEqual(st.summary, V("revisit").summary);
+});
+test("principle: a dialogue question that lists choices is asked again as a question", async () => {
+  const { fake, s } = make([CHECK, Q("끝난 것일까요, 멈춘 것일까요?"), Q("휴전선은 왜 지금도 있을까요?")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("끝났어요");
+  assert.equal(st.question, "휴전선은 왜 지금도 있을까요?");
+  assert.equal(fake.calls.at(-1).schema, E.SCHEMAS.question); assert.match(lastNote(fake), /고르게/);
+});
+test("principle: a first question with '아니면' choices is asked again", async () => {
+  const bad = { ...CHECK, question: "전쟁이 끝났나요 아니면 멈췄나요?" };
+  const { fake, s } = make([bad, CHECK]);
+  const st = await s.submitItems(three);
+  assert.equal(fake.calls.length, 2); assert.equal(st.question, CHECK.question);
+});
+test("principle: a fallback summary is not checked against the principles", () => {
+  assert.equal(E.lint.styleProblem({ stage: "verdict", summary: G.DEFAULT_SUMMARY.slice() }, three, ["ok", "ok", "ok"]), null);
 });

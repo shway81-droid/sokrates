@@ -136,6 +136,41 @@
     return { ...out, summary: [s.learned, s.rethought, s.nextQuestion] };
   }
 
+  // 원칙 검사: 가상 학생 100명을 Opus·Sonnet으로 견주며 아티팩트판(artifact/elenchus.js)에서 찾은 것 가운데
+  // 모델과 상관없이 코드로 잡을 수 있는 것입니다. 걸리면 한 번만 다시 받습니다(callChecked).
+  const CHOICE_Q = /요\s*,|아니면/; // "~일까요, ~일까요?"처럼 답을 늘어놓고 고르게 하는 질문
+  const DONT_KNOW = /모르|몰라/;
+  const SAID_IT = /(말했|떠올렸|기억했|기억해\s?냈)어요$/; // 배운 내용 대신 "~을 말했어요"처럼 말한 일을 적음
+  const CHOICE_NOTE = "답을 늘어놓고 고르게 함 — 보기 없이 학생이 스스로 말하게 묻기";
+
+  // outside 항목을 정리에 옮겼는지: 통째로 들어 있거나, 조사만 바뀐 채 낱말(2자 이상)이 모두 들어 있으면 옮긴 것으로 봅니다.
+  function copiedFrom(item, line) {
+    const sq = (t) => String(t).replace(/[\s.]/g, "");
+    const l = sq(line);
+    const whole = sq(item).replace(/다$/, "");
+    if (whole.length >= 4 && l.includes(whole)) return true;
+    const words = String(item).split(/\s+/).map((w) => w.replace(/[.,!?]/g, "").replace(/(은|는|이|가|을|를|에|의|도|로|으로)$/, "")).filter((w) => w.length >= 2);
+    return words.length >= 2 && words.every((w) => l.includes(w));
+  }
+
+  // out은 모양 검사(guard)를 통과한 응답입니다(summary는 세 줄 배열). 걸리면 까닭, 아니면 null.
+  function styleProblem(out, items, checks) {
+    if (out.stage === "check") {
+      const has = (c) => out.checks.includes(c);
+      if (out.mode !== "counter" && has("think")) return "think 항목이 있으면 mode는 counter — 그 think 항목을 target으로";
+      if (out.mode === "reason" && has("outside")) return "outside 항목이 있으면 mode는 retry — 그 outside 항목을 target으로";
+      return CHOICE_Q.test(out.question) ? `첫 질문이 ${CHOICE_NOTE}` : null;
+    }
+    if (out.stage === "question") return CHOICE_Q.test(out.question) ? `질문이 ${CHOICE_NOTE}` : null;
+    const lines = out.summary.map((t) => t.trim());
+    for (const [i, t] of lines.slice(0, 2).entries())
+      if (SAID_IT.test(t)) return `세 줄 정리 ${i + 1}번째 줄이 "~을 말했어요"처럼 말한 일을 적음 — 배운 내용 자체를 사실 문장으로 쓰기`;
+    if (CHOICE_Q.test(lines[2])) return `셋째 줄(다음 시간 확인할 것)이 ${CHOICE_NOTE}`;
+    const off = (items || []).filter((_, i) => checks && checks[i] === "outside");
+    if (off.some((t) => lines.some((l) => copiedFrom(t, l)))) return "세 줄 정리에 주제와 관계없는 말(outside 항목)을 옮김 — 정리에서 빼기";
+    return null;
+  }
+
   function initialState() {
     return {
       phase: "input", items: [], checks: null, target: null, mode: null, turns: [],
@@ -195,18 +230,38 @@ ${text}`, cache_control: { type: "ephemeral" } },
       return v;
     }
 
-    // AI를 부르고 검사합니다. 검사에 걸리면 까닭을 알려 주고 다시 받습니다(질문은 두 번, 세 줄 정리는 세 번까지).
-    // 그래도 걸리면 null을 돌려줍니다. AI 오류는 그대로 throw합니다.
-    async function callChecked(task, schema, allowedStages) {
+    // AI를 부르고 검사합니다. 모양 검사(guard)에 걸리면 까닭을 알려 주고 다시 받습니다(질문은 두 번, 세 줄 정리는 세 번까지).
+    // 원칙(styleProblem, extraProblem)에만 걸리면 한 번만 다시 받고, 다시 받은 답은 원칙에 걸려도 씁니다.
+    // 그 뒤 모양 검사에서 끝내 걸리면 원칙에만 걸렸던 첫 답을, 그것도 없으면 null을 돌려줍니다. AI 오류는 그대로 throw합니다.
+    async function callChecked(task, schema, allowedStages, extraProblem = () => null) {
       const gen = generation;
       let content = buildMessage(task);
-      for (let attempt = 1; ; attempt++) {
+      let kept = null; // 모양은 맞고 원칙에만 걸린 첫 답
+      for (let fails = 0; ;) {
         const out = toLines(await llm.call({ system, messages: [{ role: "user", content }], schema }));
         if (gen !== generation) throw CANCELLED; // 기다리는 동안 [다음 학생]을 눌렀으면 결과를 버립니다
         const v = checkStep(out, allowedStages);
-        if (v.ok) return out;
+        if (v.ok) {
+          if (kept) return out;
+          let soft = styleProblem(out, state.items, state.checks);
+          let questionOnly = out.stage === "question";
+          if (!soft) { soft = extraProblem(out); questionOnly = questionOnly || !!soft; }
+          if (!soft) return out;
+          kept = out;
+          if (questionOnly) {
+            content = buildMessage(task, `[앞 응답을 고쳐 주세요: ${soft}] 질문만 내세요.`);
+            schema = SCHEMAS.question;
+            allowedStages = ["question"];
+          } else if (out.stage === "verdict") {
+            content = buildMessage(task, `[앞 응답을 고쳐 주세요: ${soft}] 판정은 그대로 두고 이 점만 고쳐 다시 내세요.`);
+          } else {
+            content = buildMessage(task, `[앞 응답을 고쳐 주세요: ${soft}] 이 점만 고쳐 다시 내세요.`);
+          }
+          continue;
+        }
+        fails++;
         const stage = out && out.stage;
-        if (attempt >= (stage === "verdict" ? 3 : 2)) break;
+        if (fails >= (stage === "verdict" ? 3 : 2)) break;
         if (stage === "verdict") {
           content = buildMessage(task, `[앞 응답이 검사에 걸렸어요: ${v.reason}] 판정은 그대로 두고 이 점만 고쳐 다시 내세요.`);
         } else if (stage === "question") {
@@ -219,7 +274,16 @@ ${text}`, cache_control: { type: "ephemeral" } },
           content = buildMessage(task, `[앞 응답이 검사에 걸렸어요: ${v.reason}] 이 점만 고쳐 다시 내세요.`);
         }
       }
+      if (kept) return kept;
       state.fallbacks++;
+      return null;
+    }
+
+    // 질문이 남았는데 "모르겠어요" 바로 뒤에 hold로 끝내면, 더 쉬운 질문을 내도록 한 번만 다시 받습니다.
+    function earlyHoldProblem(out) {
+      const last = state.turns[state.turns.length - 1];
+      if (out.stage === "verdict" && out.verdict === "hold" && last && DONT_KNOW.test(last.a))
+        return "학생이 모르겠다고 했고 질문이 남았음 — 판정하지 말고 그 사실을 몰라도 답할 수 있는 더 쉬운 질문을 내기";
       return null;
     }
 
@@ -248,7 +312,7 @@ ${text}`, cache_control: { type: "ephemeral" } },
       const left = state.maxQuestions - state.turns.length;
       const out = await callChecked(
         `학생의 마지막 답을 보고, 판정할 만큼 분명하면 stage "verdict"로 판정과 세 줄 정리를, 아니면 stage "question"으로 다음 질문 1개를 내세요. 남은 질문은 ${left}번입니다.`,
-        SCHEMAS.next, ["question", "verdict"]);
+        SCHEMAS.next, ["question", "verdict"], earlyHoldProblem);
       if (out && out.stage === "verdict") return applyVerdict(out);
       state.question = out ? out.question.trim() : G.DEFAULT_QUESTION;
       state.phase = "asking";
@@ -311,7 +375,7 @@ ${text}`, cache_control: { type: "ephemeral" } },
     };
   }
 
-  const SokElenchus = { id: "elenchus", name: "엘렌코스 학습정리", SYSTEM_PROMPT, SCHEMAS, ERROR_MESSAGE, createSession };
+  const SokElenchus = { id: "elenchus", name: "엘렌코스 학습정리", SYSTEM_PROMPT, SCHEMAS, ERROR_MESSAGE, createSession, lint: { styleProblem } };
   if (isNode) module.exports = SokElenchus;
   else root.SokElenchus = SokElenchus;
 })(this);
