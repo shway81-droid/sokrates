@@ -24,10 +24,10 @@
 
 내용 확인(stage "check")에서 정할 것:
 - checks: 세 항목마다 다음 중 하나
-  "ok": 원문이나 전체 개념과 맞음
+  "ok": 원문이나 전체 개념과 뜻이 맞음. 교과서에 나오는 낱말·이름·일을 짧게 적거나 표기가 달라도 "ok"입니다(예: "31운동", "815", "을사늑약", "의병 싸움")
   "think": 학생 말이 [흔한 오개념]의 틀린 생각과 같은 뜻이거나, 원문·개념과 분명히 어긋남. 학생 문장 안에 오개념의 틀린 주장이 실제로 들어 있어야 합니다. 오개념과 같은 사건이나 낱말이 나오는 것만으로는 "think"가 아닙니다(예: 오개념 "임시 정부가 3·1 운동을 이끌었다" ↔ 학생 "3·1 운동을 통해 임시 정부가 세워졌다"는 다른 말입니다). 원문보다 덜 자세하거나, 낱말이 조금 다른 것도 "think"가 아닙니다
-  "unsure": 오늘 주제와 관계있지만 원문과 전체 개념에서 확인되지 않고, 어긋나지도 않음(반례를 던지지 않습니다)
-  "outside": 오늘 주제와 관계없는 말(장난, 빈말, "모르겠다")
+  "unsure": 오늘 주제와 관계있지만 원문과 전체 개념에서 확인되지 않고 어긋나지도 않음, 또는 너무 막연함(예: "전쟁", "독립"). 반례를 던지지 않습니다
+  "outside": 오늘 주제와 관계없는 말(장난, 빈말, "모르겠다"). 수업에 나온 이름·낱말이 들어 있으면 "outside"가 아닙니다
 - target(0, 1, 2 중 하나)과 mode를 이 순서로 고릅니다.
   1) 오개념이 의심되는 항목이 있으면 그 항목, mode "counter" (여럿이면 [오늘 차시] 개념과 관계있는 항목)
   2) 없고 "outside" 항목이 있으면 그 항목, mode "retry" — "오늘 배운 것 중에서 하나 더 말해 볼까요?"처럼 다시 말해 보게 합니다
@@ -48,9 +48,9 @@
 
 판정(stage "verdict"):
 - 질문이 남아 있는데 학생이 되물으면(예: "다른 나라도 왔어요?") 판정하지 말고 질문을 이어 갑니다. 답을 알려 주지 말고 학생이 스스로 답을 찾게 하는 질문으로 돌려줍니다.
-- "strong"(튼튼한 생각): 학생이 반례에도 교과서 근거를 대며 생각을 지켰거나, 이유를 근거 있게 설명했습니다.
-- "revisit"(다시 볼 생각): 학생이 "그러면 아닌가?"처럼 스스로 허점을 인정했습니다. 학생이 처음 말한 대상 항목을 고쳐 말하면(예: "아, 군인만이 아니었네요") 근거를 함께 말했더라도 "strong"이 아니라 "revisit"입니다.
-- "hold"(판정 보류): 어느 쪽도 아니거나, 끝까지 오늘 주제와 관계있는 내용이 나오지 않았습니다. 학생이 근거 없이 "제 말이 맞아요"처럼 처음 생각을 끝까지 고집하면, 그 생각이 다시 봐야 할 생각이더라도 "revisit"이나 "strong"이 아니라 "hold"입니다("revisit"은 학생이 스스로 고쳐 말했을 때만 줍니다).
+- "strong"(튼튼한 생각): 학생이 반례에도 교과서 근거를 대며 생각을 지켰거나, 학생 답에 원문·개념과 맞는 까닭이 들어 있습니다(이유 묻기에서 댄 까닭이 맞으면 "strong"입니다).
+- "revisit"(다시 볼 생각): 학생이 "그러면 아닌가?", "제가 말한 게 맞는지 모르겠어요"처럼 처음 생각을 스스로 의심하거나 허점을 인정했습니다. 학생이 처음 말한 대상 항목을 고쳐 말하면(예: "아, 군인만이 아니었네요") 근거를 함께 말했더라도 "strong"이 아니라 "revisit"입니다.
+- "hold"(판정 보류): 학생 답에 맞는 까닭도, 스스로 고친 말도 없을 때만 씁니다. 끝까지 오늘 주제와 관계있는 내용이 나오지 않았거나, 작은 점만 인정하고 "그래도 ~"라며 처음 생각을 다시 내세운 경우입니다. 학생이 근거 없이 "제 말이 맞아요"처럼 처음 생각을 끝까지 고집하면, 그 생각이 다시 봐야 할 생각이더라도 "revisit"이나 "strong"이 아니라 "hold"입니다("revisit"은 학생이 스스로 고쳐 말했을 때만 줍니다).
 - 이유 묻기(mode "reason")에서 학생 답이 맞는 방향이지만 교과서 근거(까닭)가 빠졌으면, 바로 판정하지 말고 정답을 말하지 않은 채 그 까닭을 스스로 찾게 하는 질문을 한 번 더 합니다(예: "나라를 구하기 위해서" → "무엇으로부터 나라를 구하려 했을까요?").
 - summary: learned(알게 된 것), rethought(다시 생각한 것), nextQuestion(다음 시간 확인할 것) 세 칸. 학생이 말한 3가지를 그대로 옮겨 적는 칸이 아닙니다
 
@@ -140,6 +140,7 @@
   // 모델과 상관없이 코드로 잡을 수 있는 것입니다. 걸리면 한 번만 다시 받습니다(callChecked).
   const CHOICE_Q = /요\s*,|아니면/; // "~일까요, ~일까요?"처럼 답을 늘어놓고 고르게 하는 질문
   const DONT_KNOW = /모르|몰라/;
+  const SELF_DOUBT = /맞는지|맞나|헷갈|아닌가|아닐지/; // 처음 생각을 스스로 의심하는 말
   const SAID_IT = /(말했|떠올렸|기억했|기억해\s?냈)어요$/; // 배운 내용 대신 "~을 말했어요"처럼 말한 일을 적음
   const CHOICE_NOTE = "답을 늘어놓고 고르게 함 — 보기 없이 학생이 스스로 말하게 묻기";
 
@@ -245,7 +246,10 @@ ${text}`, cache_control: { type: "ephemeral" } },
           if (kept) return out;
           let soft = styleProblem(out, state.items, state.checks);
           let questionOnly = out.stage === "question";
-          if (!soft) { soft = extraProblem(out); questionOnly = questionOnly || !!soft; }
+          if (!soft) {
+            const extra = extraProblem(out); // { why, questionOnly } 또는 null
+            if (extra) { soft = extra.why; questionOnly = extra.questionOnly; }
+          }
           if (!soft) return out;
           kept = out;
           if (questionOnly) {
@@ -279,11 +283,19 @@ ${text}`, cache_control: { type: "ephemeral" } },
       return null;
     }
 
-    // 질문이 남았는데 "모르겠어요" 바로 뒤에 hold로 끝내면, 더 쉬운 질문을 내도록 한 번만 다시 받습니다.
+    // 질문이 남았는데 hold로 끝내면 한 번만 다시 받습니다(doNext는 질문이 남았을 때만 부릅니다).
+    // - "모르겠어요" 바로 뒤: 판정하지 말고 더 쉬운 질문을 내게 합니다(질문만 받음).
+    // - 이유 묻기: 까닭이 맞으면 strong, 모자라면 이어 묻게 합니다. Haiku가 맞는 까닭을 hold로 본 일이 있습니다(실제 점검 5번).
     function earlyHoldProblem(out) {
+      if (out.stage !== "verdict" || out.verdict !== "hold") return null;
       const last = state.turns[state.turns.length - 1];
-      if (out.stage === "verdict" && out.verdict === "hold" && last && DONT_KNOW.test(last.a))
-        return "학생이 모르겠다고 했고 질문이 남았음 — 판정하지 말고 그 사실을 몰라도 답할 수 있는 더 쉬운 질문을 내기";
+      // "제가 말한 게 맞는지 모르겠어요"는 답을 몰라서가 아니라 처음 생각을 의심한 말입니다(실제 점검 26번).
+      if (last && SELF_DOUBT.test(last.a))
+        return { questionOnly: false, why: "학생이 처음 생각이 맞는지 스스로 의심했음 — 이런 말은 revisit으로 보기" };
+      if (last && DONT_KNOW.test(last.a))
+        return { questionOnly: true, why: "학생이 모르겠다고 했고 질문이 남았음 — 판정하지 말고 그 사실을 몰라도 답할 수 있는 더 쉬운 질문을 내기" };
+      if (state.mode === "reason")
+        return { questionOnly: false, why: "이유 묻기에서 질문이 남았는데 판정 보류 — 학생 답에 원문·개념과 맞는 까닭이 있으면 strong, 까닭이 모자라면 판정하지 말고 그 까닭을 찾게 하는 질문을 내기" };
       return null;
     }
 

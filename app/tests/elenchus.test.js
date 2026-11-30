@@ -497,3 +497,51 @@ test("principle: a first question with '아니면' choices is asked again", asyn
 test("principle: a fallback summary is not checked against the principles", () => {
   assert.equal(E.lint.styleProblem({ stage: "verdict", summary: G.DEFAULT_SUMMARY.slice() }, three, ["ok", "ok", "ok"]), null);
 });
+
+// ---- Haiku 약점 두 가지(2026-11-30 실제 점검 5번·24번) ----
+test("prompt: short or differently written textbook words are ok, only vague words are unsure", () => {
+  const p = E.SYSTEM_PROMPT;
+  const ok = p.split(/\r?\n/).find((l) => l.trim().startsWith('"ok"'));
+  assert.ok(ok && /짧게/.test(ok) && ok.includes("31운동") && ok.includes("815"), ok);
+  const unsure = p.split(/\r?\n/).find((l) => l.trim().startsWith('"unsure"'));
+  assert.ok(unsure && /막연/.test(unsure) && unsure.includes('"전쟁"'), unsure);
+  const outside = p.split(/\r?\n/).find((l) => l.trim().startsWith('"outside"'));
+  assert.ok(outside && /이름·낱말이 들어 있으면/.test(outside), outside);
+});
+test("prompt: a matching reason is strong, and hold is kept narrow", () => {
+  const lines = E.SYSTEM_PROMPT.split(/\r?\n/);
+  const strong = lines.find((l) => l.includes('"strong"(튼튼한 생각)'));
+  assert.ok(strong && /까닭이 들어 있/.test(strong), strong);
+  const hold = lines.find((l) => l.includes('"hold"(판정 보류)'));
+  assert.ok(hold && hold.includes("그래도") && /까닭도.*고친 말도 없을 때만/.test(hold), hold);
+});
+test("principle: in reason mode, a hold with a question left is asked again (strong allowed)", async () => {
+  const { fake, s } = make([REASON, V("hold"), V("strong")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("북한은 힘으로 통일하려고 쳐들어왔어요");
+  assert.equal(st.verdict, "strong"); assert.equal(fake.calls.length, 3);
+  assert.equal(fake.calls.at(-1).schema, E.SCHEMAS.next); assert.match(lastNote(fake), /까닭/);
+});
+test("principle: in reason mode, a second hold is kept", async () => {
+  const { fake, s } = make([REASON, V("hold"), V("hold")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("그냥 그랬어요");
+  assert.equal(st.verdict, "hold"); assert.equal(fake.calls.length, 3); assert.equal(st.fallbacks, 0);
+});
+test("principle: in reason mode, 'I don't know' still gets a question-only retry", async () => {
+  const { fake, s } = make([REASON, V("hold"), Q("나라를 지키려면 무엇이 필요했을까요?")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("몰라요");
+  assert.equal(st.phase, "asking"); assert.equal(fake.calls.at(-1).schema, E.SCHEMAS.question);
+});
+test("prompt: doubting one's own first idea counts as revisit", () => {
+  const revisit = E.SYSTEM_PROMPT.split(/\r?\n/).find((l) => l.includes('"revisit"(다시 볼 생각)'));
+  assert.ok(revisit && revisit.includes("맞는지 모르겠어요") && /의심/.test(revisit), revisit);
+});
+test("principle: a hold after 'I'm not sure my idea is right' is asked again with revisit in view, not forced into a question", async () => {
+  const { fake, s } = make([CHECK, V("hold"), V("revisit")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("어... 그럼 제가 말한 게 맞는지 잘 모르겠어요.");
+  assert.equal(st.verdict, "revisit"); assert.equal(fake.calls.length, 3);
+  assert.equal(fake.calls.at(-1).schema, E.SCHEMAS.next); assert.match(lastNote(fake), /의심/);
+});
