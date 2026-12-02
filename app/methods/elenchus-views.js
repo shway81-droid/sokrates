@@ -12,8 +12,12 @@
     return el("div", { class: "rethink" }, [row("처음 생각", r.before), row("고친 생각", r.after)]);
   }
 
+  // 말로 주고받기 시간 값(아티팩트판에서만 실림). 없으면 부품이 기본값을 씁니다.
+  const timing = (k) => (root.SokVoiceTurn ? root.SokVoiceTurn.TIMING[k] : undefined);
+
   const views = {
     input(kit) {
+      const ASK = "오늘 배운 3가지를 말해 볼까요?";
       const boxes = [0, 1, 2].map((i) => el("textarea", { rows: 1, id: `item-${i}`, "aria-label": `배운 것 ${i + 1}`,
         "data-autofocus": i === 0 || null, placeholder: i === 0 ? "예) 오늘 배운 것 한 가지" : "" }));
       const go = el("button", { class: "btn", type: "button", text: "확인하기" });
@@ -24,13 +28,18 @@
         if (empty >= 0) { boxes[empty].focus(); kit.toast("세 칸을 모두 채워 주세요"); return; }
         kit.act(kit.session.submitItems(items));
       });
-      return el("section", { class: "stack" }, [
+      // 말로 넣을 때: 한 번 누르면 첫 빈 칸부터 차례로 채우고, 칸마다 작은 마이크로 그 칸만 다시 말합니다.
+      const voiceRow = P.voiceControls(kit, { fields: boxes, multi: true, pauseMs: timing("itemsPauseMs"), onSubmit: () => go.click() });
+      const view = el("section", { class: "stack" }, [
         P.goal(kit.scope.lessonTitle),
-        el("h1", { text: "오늘 배운 3가지를 말해 볼까요?" }),
+        el("h1", { text: ASK }),
+        voiceRow,
         el("div", { class: "card items-input" }, boxes.map((b, i) =>
-          el("div", { class: "item-line" }, [el("span", { class: "num", text: String(i + 1) }), b]))),
+          el("div", { class: "item-line" }, [el("span", { class: "num", text: String(i + 1) }), b, P.fieldMic(kit, i)]))),
         el("div", { class: "row end" }, [go]),
       ]);
+      P.say(kit, "input", [ASK], WHO);
+      return view;
     },
 
     talk(kit) {
@@ -54,6 +63,7 @@
       if (st.phase === "asking") {
         parts.push(P.questionCard(WHO, dots(), st.question));
         parts.push(...P.answerArea(kit, { send: (a) => s.submitAnswer(a), finish: () => s.finishNow() }));
+        P.say(kit, `talk:${st.turns.length}`, [st.question], WHO);
       }
       if (st.phase === "error") parts.push(...P.errorArea(kit));
 
@@ -65,6 +75,8 @@
       const v = verdictText(st);
       const sc = kit.scope;
       const meta = { topicTitle: sc.contextTitle, textbookName: `${sc.textbookName} ${sc.lessonLabel}`, dateStr: kit.today(), state: st };
+      // 판정과 세 줄 정리만 읽습니다(선생님 도움말·문답 기록은 읽지 않음).
+      P.say(kit, "result", [`${v.label}. ${v.message}`, ...st.summary.map((line, i) => `${SUMMARY_LABELS[i]}: ${line}`)], WHO);
       return el("section", { class: "stack" }, [
         el("div", { class: `verdict ${st.verdict}` }, [
           el("div", { class: "label", text: v.label }), el("div", { class: "msg", text: v.message }),

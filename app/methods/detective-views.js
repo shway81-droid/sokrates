@@ -79,10 +79,13 @@
       if (st.phase === "waiting") parts.push(P.thinkingCard(WHO, dots()));
       // 오류 화면에서도 그때까지 한 것을 결과로 남기고 끝낼 수 있게 합니다.
       if (st.phase === "error") parts.push(...P.errorArea(kit), el("div", { class: "row end" }, [finishBtn(kit)]));
+      // 소리로 읽는 열쇠: 문제 번호와 지금까지 잘못 누른 수로 차례를 가립니다(카드를 눌러 다시 그려도 다시 읽지 않음).
+      const taps = r ? r.wrongTaps.length : 0;
       if (st.phase === "asking" && st.step === "pick") {
         if (st.line) parts.push(el("div", { class: "dt-line card", text: st.line }));
         if (st.selected != null) {
           // 어느 문장을 눌러도 같은 질문과 칸이 나옵니다(보내기 전에는 맞는 문장인지 알려 주지 않음).
+          const WHY = "이 문장이 왜 이상한가요?";
           const box = el("textarea", { rows: 2, id: "reason", "data-autofocus": true, "aria-label": "왜 이상한지", placeholder: "왜 이상한지 적어 주세요" });
           box.value = draftOf(s, st.index);
           box.addEventListener("input", () => drafts.set(s, { index: st.index, text: box.value }));
@@ -92,20 +95,28 @@
             kit.act(s.submitReason(box.value));
           };
           box.addEventListener("keydown", kit.onEnter(send));
+          // 말로 넣은 글도 카드를 다시 눌렀을 때 남도록 drafts 에 적습니다.
+          const voiceRow = P.voiceControls(kit, { fields: [box], onSubmit: send, onSet: (_, t) => drafts.set(s, { index: st.index, text: t }) });
           parts.push(
-            el("div", { class: "bubble-row ai" }, [P.avatar(WHO), el("div", { class: "bubble ask" }, [el("h2", { class: "dt-ask", text: "이 문장이 왜 이상한가요?" })])]),
+            el("div", { class: "bubble-row ai" }, [P.avatar(WHO), el("div", { class: "bubble ask" }, [el("h2", { class: "dt-ask", text: WHY })])]),
+            voiceRow,
             el("div", { class: "composer" }, [box, el("button", { class: "btn send", type: "button", text: "보내기", onclick: send })]),
             el("div", { class: "row end" }, [finishBtn(kit)]));
+          P.say(kit, `p${st.index}:why:${taps}`, [WHY], WHO);
         } else {
           parts.push(el("div", { class: "row end" }, [finishBtn(kit)]));
+          if (st.line) P.say(kit, `p${st.index}:line:${taps}`, [st.line], WHO);
+          else P.say(kit, `p${st.index}:pick`, ["친구가 배운 것을 이렇게 정리했어요. 한 곳이 이상해요.", ...p.sentences.map((t, i) => `${NUM[i]} ${t}`)], WHO);
         }
       }
       if (st.phase === "asking" && st.step === "follow") {
         parts.push(P.questionCard(WHO, dots(), st.question));
         parts.push(...P.answerArea(kit, { send: (a) => s.submitAnswer(a), finish: () => s.finishNow() }));
+        P.say(kit, `p${st.index}:follow:${r ? r.turns.length : 0}`, [st.question], WHO);
       }
       if (st.phase === "asking" && st.step === "between") {
         const last = st.index + 1 >= st.problems.length;
+        P.say(kit, `p${st.index}:between`, [st.line], WHO);
         parts.push(el("div", { class: `dt-line card ${r.mark}`, text: st.line }));
         parts.push(el("div", { class: "row end" }, [
           !last && finishBtn(kit), // 마지막 문제의 [결과 보기]가 곧 정리하기라서 그때는 두지 않습니다

@@ -52,6 +52,7 @@
   }
 
   // 답 칸과 [보내기], 그 아래 작은 [바로 정리하기]. send(text)·finish()는 세션 동작의 promise를 돌려줍니다.
+  // 말로 주고받기를 쓸 수 있으면 답 칸 위에 [말하기] 줄이 붙습니다(kit.voice 가 없으면 지금과 같은 화면).
   function answerArea(kit, { send, finish }) {
     const answer = el("textarea", { rows: 1, id: "answer", "data-autofocus": true, "aria-label": "학생의 답", placeholder: "학생의 답을 적어 주세요" });
     const sendBtn = el("button", { class: "btn send", type: "button", text: "보내기" });
@@ -61,9 +62,75 @@
     };
     sendBtn.addEventListener("click", submit);
     answer.addEventListener("keydown", kit.onEnter(submit));
-    return [el("div", { class: "composer" }, [answer, sendBtn]), el("div", { class: "row end" }, [
+    const voiceRow = voiceControls(kit, { fields: [answer], onSubmit: submit });
+    const rest = [el("div", { class: "composer" }, [answer, sendBtn]), el("div", { class: "row end" }, [
       el("button", { class: "btn quiet", type: "button", text: "바로 정리하기", onclick: () => kit.act(finish()) }),
     ])];
+    return voiceRow ? [voiceRow, ...rest] : rest;
+  }
+
+  // ---------- 말로 주고받기 (kit.voice 가 있을 때만; 없으면 아무것도 하지 않음) ----------
+  // AI의 말을 소리로 읽습니다. 같은 학생(세션)·같은 열쇠·같은 글은 한 번만 읽습니다.
+  function say(kit, key, lines, who) {
+    if (kit.voice) kit.voice.say(kit.session, key, lines.filter(Boolean), who);
+  }
+
+  const VOICE_STATUS = {
+    reading: "읽고 있어요. 바로 말하려면 말하기를 눌러 주세요.",
+    ready: "말하기를 누르고 말해 주세요.",
+    listening: "듣고 있어요",
+    countdown: "곧 보내요",
+    idle: "",
+  };
+  // 소리 내지 않는 키(Tab·Shift 등)는 고치는 것으로 보지 않습니다.
+  const isEditKey = (e) => e.key.length === 1 || e.key === "Backspace" || e.key === "Delete" || e.key === "Enter";
+
+  // [말하기] 줄. target: { fields: [textarea], onSubmit, pauseMs?, multi?, onSet?(index, text) }
+  // 이 줄만 상태에 따라 고쳐 그리고, 화면 전체는 다시 그리지 않습니다.
+  function voiceControls(kit, { fields, onSubmit, pauseMs, multi, onSet }) {
+    const v = kit.voice;
+    if (!v || !v.canListen()) return null;
+    v.bind({
+      fields: fields.map((box, i) => ({ get: () => box.value, set: (t) => { box.value = t; if (onSet) onSet(i, t); } })),
+      onSubmit, pauseMs, multi,
+    });
+    fields.forEach((box) => {
+      box.removeAttribute("data-autofocus");
+      box.addEventListener("keydown", (e) => { if (isEditKey(e)) v.userTyped(); });
+      // 한글 입력기는 keydown 이 "Process" 로 와서 위에서 못 잡습니다. 조합 시작·글 바뀜(붙여넣기·끌어 놓기 포함)으로도 잡습니다.
+      // 코드로 box.value 를 바꾸면 input 이 생기지 않으므로 말로 넣은 글은 여기 걸리지 않습니다.
+      box.addEventListener("compositionstart", () => v.userTyped());
+      box.addEventListener("input", () => v.userTyped());
+    });
+    const countdownMs = root.SokVoiceTurn ? root.SokVoiceTurn.TIMING.countdownMs : 2500;
+    const mic = el("button", { class: "btn mic", type: "button", "data-autofocus": true, text: "말하기", onclick: () => v.listen() });
+    const status = el("span", { class: "voice-status", role: "status" });
+    const bar = el("span", { class: "countdown", "aria-hidden": "true", style: `--countdown-ms:${countdownMs}ms` }, [el("i")]);
+    const more = el("button", { class: "btn secondary", type: "button", text: "이어 말하기", onclick: () => v.resume() });
+    const again = el("button", { class: "btn secondary", type: "button", text: "다시 말하기", onclick: () => v.retry() });
+    const now = el("button", { class: "btn", type: "button", text: "지금 보내기", onclick: () => v.sendNow() });
+    const hear = el("button", { class: "btn quiet", type: "button", text: "다시 듣기", onclick: () => v.repeat() });
+    const paint = (s) => {
+      const busy = s.phase === "listening" || s.phase === "countdown";
+      mic.hidden = busy;
+      more.hidden = again.hidden = now.hidden = bar.hidden = s.phase !== "countdown";
+      hear.hidden = busy || !v.canSpeak();
+      status.textContent = VOICE_STATUS[s.phase] || "";
+      fields.forEach((box, i) => box.classList.toggle("listening", s.phase === "listening" && (!multi || i === s.fieldIndex)));
+    };
+    paint(v.state());
+    v.subscribe(paint);
+    return el("div", { class: "voice-row no-print" }, [mic, status, bar, more, again, now, hear]);
+  }
+
+  // 엘렌코스 세 칸처럼 칸이 여럿일 때, 그 칸만 다시 말하는 작은 단추
+  const MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  function fieldMic(kit, index) {
+    const v = kit.voice;
+    if (!v || !v.canListen()) return null;
+    const b = el("button", { class: "mic-small no-print", type: "button", "aria-label": `${index + 1}번 칸 다시 말하기`, onclick: () => v.listen({ index, only: true }) });
+    b.innerHTML = MIC_SVG; // 코드에 박힌 그림
+    return b;
   }
 
   function errorArea(kit) {
@@ -110,5 +177,5 @@
     ]);
   }
 
-  root.SokParts = { goal, dots, avatar, thread, thinkingCard, questionCard, answerArea, errorArea, helperBox, helpLines, recordBox, resultActions };
+  root.SokParts = { goal, dots, avatar, thread, thinkingCard, questionCard, answerArea, errorArea, helperBox, helpLines, recordBox, resultActions, say, voiceControls, fieldMic };
 })(this);

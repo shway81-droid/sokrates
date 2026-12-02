@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>말로 주고받기 확인 (가짜 음성)</title>
+  <link rel="stylesheet" href="../core/style.css">
+</head>
+<body>
+  <!--
+    말로 주고받기 확인 페이지: 가짜 AI, 가짜 claude.ai dictation, 가짜 목소리 엔진으로 아티팩트판 화면을 띄웁니다.
+    - window.FAKE_QUEUE: AI 응답을 차례로 넣습니다(views.html 과 같음).
+    - window.FAKE_SPEAKS: 소리로 만든 문장이 {text, voice} 로 쌓입니다. 가짜 틀기는 FAKE_SPEAK_MS(기본 100ms) 뒤 끝납니다.
+      FAKE_TTS_STOPS 는 소리를 멈춘 횟수입니다.
+    - window.FAKE_HEAR(text): 학생이 말한 것처럼 확정 글을 보냅니다. FAKE_STARTS 에는 마이크를 연 기록이 쌓입니다.
+    이 페이지는 localStorage 에 아무것도 쓰지 않습니다.
+  -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">?</span>
+      <span class="brand-name">소크라테스 학습정리</span>
+      <span class="brand-method" id="bar-method"></span>
+    </div>
+    <div class="bar-right">
+      <span class="chip" id="bar-context" hidden></span>
+      <span class="timer" id="bar-timer" hidden aria-label="지난 시간">0:00</span>
+      <button class="icon-btn" id="bar-home" type="button" hidden>처음으로</button>
+      <button class="icon-btn" id="bar-settings" type="button">설정</button>
+    </div>
+  </header>
+  <main id="screen" aria-live="polite"></main>
+
+  <script>
+    (function () {
+      const get = Storage.prototype.getItem;
+      Storage.prototype.setItem = function () {};
+      Storage.prototype.removeItem = function () {};
+      Storage.prototype.getItem = function (k) { return String(k).startsWith("sok.") ? null : get.call(this, k); };
+    })();
+    // 가짜 claude.ai 음성
+    (function () {
+      const subs = { partial: [], final: [], state: [] };
+      const on = (k) => (fn) => { subs[k].push(fn); return () => { subs[k] = subs[k].filter((f) => f !== fn); }; };
+      const emit = (k, e) => subs[k].slice().forEach((f) => f(e));
+      let listening = false;
+      window.FAKE_SPEAKS = [];
+      window.FAKE_STARTS = [];
+      window.FAKE_TTS_STOPS = 0;
+      const dictation = {
+        start(o) {
+          window.FAKE_STARTS.push(o || null);
+          listening = true;
+          setTimeout(() => { emit("state", { state: "starting" }); emit("state", { state: "listening" }); }, 0);
+          return Promise.resolve();
+        },
+        stop() { if (listening) { listening = false; emit("state", { state: "idle", reason: "stopped" }); } return Promise.resolve(); },
+        active: () => listening,
+        onPartial: on("partial"), onFinal: on("final"), onState: on("state"),
+      };
+      window.claude = { use: (n) => Promise.resolve(n === "dictation" ? dictation : null) };
+      // 가짜 목소리 엔진(core/supertonic.js 대신): 문장을 기록하고 빈 소리를 돌려줍니다.
+      window.ort = {};
+      window.SokSupertonic = {
+        load: () => Promise.resolve({
+          backend: "webgpu", sampleRate: 100,
+          sentences: (t) => t.split(/(?<=[.!?])\s+/).filter(Boolean),
+          synth(text, voice) { window.FAKE_SPEAKS.push({ text, voice }); return Promise.resolve(new Float32Array(10)); },
+        }),
+      };
+      window.FAKE_HEAR = (text) => emit("final", { text });
+      window.FAKE_LISTENING = () => listening;
+    })();
+  </script>
+  <script src="../data/units.js"></script>
+  <script src="../data/topic-3-1.js"></script>
+  <script src="../data/topic-3-2.js"></script>
+  <script src="../data/detective-3-1.js" onerror="this.remove()"></script>
+  <script src="../data/detective-3-2.js" onerror="this.remove()"></script>
+  <script src="../core/guard.js"></script>
+  <script src="../core/topic.js"></script>
+  <script src="../core/catalog.js"></script>
+  <script src="../core/llm.js"></script>
+  <script>
+    // 가짜 AI: window.FAKE_QUEUE 의 응답을 차례로 돌려줍니다. "PENDING" 이면 끝나지 않습니다.
+    window.FAKE_QUEUE = [];
+    window.FAKE_CALLS = [];
+    (function (L) {
+      L.loadSettings = () => ({ apiKey: "fake", model: "claude-haiku-5-5", effort: "low" });
+      L.saveSettings = () => {};
+      L.clearKey = () => {};
+      L.createClaudeLLM = () => ({
+        call(req) {
+          window.FAKE_CALLS.push(req);
+          const r = window.FAKE_QUEUE.shift();
+          if (r === "PENDING") return new Promise(() => {});
+          if (r === undefined) return Promise.reject(new Error("가짜 응답이 더 없음"));
+          return Promise.resolve(JSON.parse(JSON.stringify(r)));
+        },
+      });
+    })(window.SokLLM);
+    delete window.SOKRATES_TEXTS;
+  </script>
+  <script src="../core/voice-turn.js"></script>
+  <script src="../core/voice-speaker.js"></script>
+  <script>
+    // 가짜 소리 틀기: FAKE_SPEAK_MS 뒤 끝납니다.
+    window.SokVoiceSpeaker.webAudioPlayer = () => {
+      const open = new Set();
+      return {
+        unlock() {},
+        play() { return new Promise((r) => { const e = { r, t: setTimeout(() => { open.delete(e); r("ended"); }, window.FAKE_SPEAK_MS || 100) }; open.add(e); }); },
+        stop() { if (open.size) window.FAKE_TTS_STOPS++; for (const e of [...open]) { clearTimeout(e.t); open.delete(e); e.r("stopped"); } },
+      };
+    };
+  </script>
+  <script src="../artifact/voice.js"></script>
+  <script src="../core/ui.js"></script>
+  <script src="../core/parts.js"></script>
+  <script src="../methods/elenchus.js"></script>
+  <script src="../methods/elenchus-views.js"></script>
+  <script src="../methods/friend.js"></script>
+  <script src="../methods/friend-views.js"></script>
+  <script src="../methods/detective.js"></script>
+  <script src="../methods/detective-views.js"></script>
+  <script src="../core/app.js"></script>
+</body>
+</html>

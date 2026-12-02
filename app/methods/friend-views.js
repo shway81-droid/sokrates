@@ -10,6 +10,7 @@
 
   const views = {
     input(kit) {
+      const ASK = "친구에게 오늘 배운 것을 설명해 볼까요?";
       const box = el("textarea", { rows: 3, id: "explain", "data-autofocus": true, "aria-label": "친구에게 하는 설명",
         placeholder: "예) 오늘은 ~을 배웠어요. ~해서 ~가 되었어요." });
       // 여러 문장을 쓰는 칸이라 Enter는 줄바꿈입니다. 보내기는 버튼으로만 합니다(반쪽 설명이 가지 않게).
@@ -18,12 +19,18 @@
         if (!box.value.trim()) { box.focus(); kit.toast("설명을 적어 주세요"); return; }
         kit.act(kit.session.submitExplanation(box.value));
       });
-      return el("section", { class: "stack" }, [
+      // 설명은 생각하며 말을 끊는 일이 잦아 멈춤 판단을 길게 둡니다.
+      const pauseMs = root.SokVoiceTurn ? root.SokVoiceTurn.TIMING.explainPauseMs : undefined;
+      const voiceRow = P.voiceControls(kit, { fields: [box], pauseMs, onSubmit: () => go.click() });
+      const view = el("section", { class: "stack" }, [
         P.goal(kit.scope.lessonTitle),
-        el("h1", { text: "친구에게 오늘 배운 것을 설명해 볼까요?" }),
+        el("h1", { text: ASK }),
+        voiceRow,
         el("div", { class: "card" }, [box]),
         el("div", { class: "row end" }, [go]),
       ]);
+      P.say(kit, "input", [ASK], WHO);
+      return view;
     },
 
     talk(kit) {
@@ -39,6 +46,7 @@
       if (st.phase === "asking") {
         parts.push(P.questionCard(WHO, dots(), st.question, st.reaction || null));
         parts.push(...P.answerArea(kit, { send: (a) => s.submitAnswer(a), finish: () => s.finishNow() }));
+        P.say(kit, `talk:${st.turns.length}`, [st.reaction, st.question], WHO);
       }
       if (st.phase === "error") parts.push(...P.errorArea(kit));
 
@@ -50,6 +58,7 @@
       const sc = kit.scope;
       const meta = { topicTitle: sc.contextTitle, textbookName: `${sc.textbookName} ${sc.lessonLabel}`, dateStr: kit.today(), state: st };
       const help = F.friendHelp(sc.topic, sc.textbookId, st, sc.choice.lessonId);
+      P.say(kit, "result", [st.thanks], WHO);
       return el("section", { class: "stack" }, [
         P.goal(sc.lessonTitle),
         explainBox(st.explanation),

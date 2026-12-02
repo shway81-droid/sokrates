@@ -73,11 +73,43 @@
     paintTimer();
   }
 
+  // ---------- 말로 주고받기 ----------
+  // 연결부(SokVoice)와 공통 부품(SokVoiceTurn)이 실린 판(아티팩트판)에서만 만듭니다. 웹앱은 null 이라 지금과 같습니다.
+  const voiceCtl = root.SokVoice && root.SokVoiceTurn ? root.SokVoiceTurn.createController({ voice: root.SokVoice, toast }) : null;
+
+  // 위 막대의 [소리 켬/끔]과 읽는 동안만 보이는 [그만 읽기]
+  function paintVoiceBar() {
+    const toggle = $("bar-voice");
+    if (!toggle) return;
+    const on = voiceCtl.enabled();
+    toggle.textContent = on ? "소리 켬" : "소리 끔";
+    toggle.setAttribute("aria-pressed", on ? "true" : "false");
+    const stop = $("bar-stop-reading");
+    const upd = (s) => { stop.hidden = s.phase !== "reading"; };
+    upd(voiceCtl.state());
+    voiceCtl.subscribe(upd);
+  }
+  if (voiceCtl) voiceCtl.ready.then(() => {
+    if (!voiceCtl.hasVoice()) return;
+    const right = document.querySelector(".bar-right");
+    const toggle = el("button", { class: "icon-btn", id: "bar-voice", type: "button",
+      onclick: () => { voiceCtl.setEnabled(!voiceCtl.enabled()); show(app.view); } });
+    const stop = el("button", { class: "icon-btn", id: "bar-stop-reading", type: "button", text: "그만 읽기", hidden: true,
+      onclick: () => voiceCtl.stopReading() });
+    right.prepend(toggle, stop);
+    // 처음 그린 화면에는 [말하기]가 없었으므로 한 번 다시 그립니다(같은 글은 다시 읽지 않음).
+    show(app.view);
+  });
+
   // settings·start 는 공통 화면, input·talk·result 는 지금 방법의 화면입니다.
+  // 화면을 바꿀 때마다 읽기·듣기를 멈춥니다(앞 학생의 말이 다음 화면 칸에 들어가지 않게).
   function show(view) {
+    if (voiceCtl) voiceCtl.reset();
     app.view = view;
     screen.replaceChildren(COMMON[view] ? COMMON[view]() : method().views[view](kit()));
     paintBar();
+    // 새 화면이 이어 말하지 않은 읽기만 멈춥니다(act 처럼 같은 화면을 곧바로 다시 그려도 읽기가 끊기지 않게).
+    if (voiceCtl) { voiceCtl.settle(); paintVoiceBar(); }
     const first = screen.querySelector("[data-autofocus]");
     if (first) first.focus();
   }
@@ -97,7 +129,7 @@
   // 방법의 화면에 건네는 도구
   function kit() {
     return {
-      session: app.session, scope: app.scope, show, act, toast, onEnter, copy, elapsedText, today,
+      session: app.session, scope: app.scope, show, act, toast, onEnter, copy, elapsedText, today, voice: voiceCtl,
       nextStudent: () => newStudent(), openSettings: () => show("settings"),
     };
   }
