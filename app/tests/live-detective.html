@@ -69,13 +69,16 @@
 <script src="../core/llm.js"></script>
 <script src="../core/ui.js?v=3"></script>
 <script src="../methods/detective.js?v=15"></script>
-<script src="live-cases.js"></script>
-<script src="live-detective-cases.js?v=1"></script>
+<script src="live-cases.js?v=2"></script>
+<script src="live-detective-cases.js?v=2"></script>
 <script>
 (function () {
   const L = window.SokLLM, G = window.SokGuard, D = window.SokDetective, C = window.SokCatalog;
   const TOPICS = window.SOKRATES_TOPICS, UNITS = window.SOKRATES_UNITS;
-  const cases = window.SokLiveDetectiveCases.cases, QUIZ = window.SokLiveCases.QUIZ;
+  // ?unit=1,2 처럼 주소에 단원을 적으면 그 단원 가상 학생만 돌립니다(없으면 모두).
+  const UNIT_ONLY = (new URLSearchParams(location.search).get("unit") || "").split(",").filter(Boolean);
+  const pickUnit = (list) => (UNIT_ONLY.length ? list.filter((c) => UNIT_ONLY.includes(String(c.unitId))) : list);
+  const cases = pickUnit(window.SokLiveDetectiveCases.cases), QUIZ = window.SokLiveCases.QUIZ;
   const settings = L.loadSettings();
   // ?model=claude-haiku-5-5 처럼 주면 저장된 설정은 그대로 두고 이 페이지에서만 모델을 바꿉니다.
   const forced = new URLSearchParams(location.search).get("model");

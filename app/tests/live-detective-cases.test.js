@@ -17,8 +17,11 @@ for (const f of fs.readdirSync(DATA).filter((f) => /^topic-\d+-\d+\.js$/.test(f)
 const problems = fs.readdirSync(DATA).filter((f) => /^detective-\d+-\d+\.js$/.test(f)).flatMap((f) => require(path.join(DATA, f)).problems);
 const FIELDS = new Set(["name", "group", "textbookId", "unitId", "key", "problem", "taps", "wrongReasons", "reason", "answers", "expect"]);
 
-test("detective live cases: 14~18건, 교과서마다 5건 이상", () => {
-  assert.ok(cases.length >= 14 && cases.length <= 18, String(cases.length));
+test("detective live cases: 3단원 14~18건 + 1·2단원 10건, 교과서마다 5건 이상", () => {
+  const u3 = cases.filter((c) => c.unitId === 3).length, u12 = cases.filter((c) => c.group === "1·2단원").length;
+  assert.ok(u3 >= 14 && u3 <= 18, String(u3));
+  assert.equal(u12, 10);
+  assert.equal(u3 + u12, cases.length);
   for (const id of ["chunjae", "icecream", "visang"]) assert.ok(cases.filter((c) => c.textbookId === id).length >= 5, id);
 });
 

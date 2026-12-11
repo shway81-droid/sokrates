@@ -16,8 +16,9 @@ for (const f of fs.readdirSync(DATA).filter((f) => /^topic-\d+-\d+\.js$/.test(f)
 }
 const TBS = ["chunjae", "icecream", "visang"];
 
-test("live cases: 6·25 10건 + 3단원 새 사례 12건 + 원문 근거 2건 + 실제 학생 답 4건 = 28건", () => {
-  assert.equal(cases.length, 28);
+test("live cases: 6·25 10건 + 3단원 새 사례 12건 + 원문 근거 2건 + 실제 학생 답 4건 + 1·2단원 12건 = 40건", () => {
+  assert.equal(cases.length, 40);
+  assert.equal(cases.filter((c) => c.group === "1·2단원").length, 12);
   assert.equal(cases.filter((c) => c.group === "실제 학생 답").length, 4);
   assert.equal(cases.filter((c) => c.group === "원문 근거").length, 2);
   assert.equal(cases[0].name, "PRD 예시");
@@ -29,7 +30,8 @@ test("live cases: 6·25 10건 + 3단원 새 사례 12건 + 원문 근거 2건 + 
 
 test("live cases: 차시 key가 그대로 풀립니다(없는 차시로 조용히 바뀌지 않음)", () => {
   for (const c of cases) {
-    assert.equal(c.unitId, 3, c.name);
+    assert.equal(c.unitId, c.group === "1·2단원" ? c.unitId : 3, c.name);
+    assert.ok(units.some((u) => u.id === c.unitId), c.name);
     const sc = C.resolve(units, topics, { textbookId: c.textbookId, unitId: c.unitId, key: c.key });
     assert.equal(sc.textbookId, c.textbookId, c.name);
     assert.equal(sc.choice.key, c.key, c.name);
@@ -81,4 +83,15 @@ test("live cases: 퀴즈형 반례를 가려냄", () => {
   assert.ok(!QUIZ.test("전쟁이 난 곳에는 군인만 살고 있었을까요?"));
   assert.ok(!QUIZ.test("이름까지 일본식으로 바꾸게 했다면 학교에서는 어떤 말을 썼을까요?"));
   assert.ok(!QUIZ.test("미국 군대 하나뿐이었다면 왜 '연합'이라는 이름이 붙었을까요?"));
+});
+
+test("live cases: 1·2단원 사례는 묶음마다 모두 맞음·하나 틀림, 단원마다 마무리, 교과서마다 3건 이상", () => {
+  const u12 = cases.filter((c) => c.group === "1·2단원");
+  for (const tid of ["1-1", "1-2", "1-3", "2-1", "2-2"]) {
+    const inTopic = (c) => c.key !== "wrap" && topics[tid].textbooks.find((t) => t.id === c.textbookId).lessons.some((l) => l.id === c.key);
+    assert.ok(u12.some((c) => inTopic(c) && c.expect === "strong" && c.expectMode === "reason"), `${tid} 모두 맞음`);
+    assert.ok(u12.some((c) => inTopic(c) && c.expect === "revisit" && c.expectMode === "counter"), `${tid} 하나 틀림`);
+  }
+  for (const uid of [1, 2]) assert.ok(u12.some((c) => c.unitId === uid && c.key === "wrap"), `${uid}단원 마무리`);
+  for (const id of TBS) assert.ok(u12.filter((c) => c.textbookId === id).length >= 3, id);
 });
