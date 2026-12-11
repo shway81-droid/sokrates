@@ -545,3 +545,32 @@ test("principle: a hold after 'I'm not sure my idea is right' is asked again wit
   assert.equal(st.verdict, "revisit"); assert.equal(fake.calls.length, 3);
   assert.equal(fake.calls.at(-1).schema, E.SCHEMAS.next); assert.match(lastNote(fake), /의심/);
 });
+
+// ---- 소넷·하이쿠 비교(2026-12-11): 반례 뒤 정리 첫째 줄이 대상 항목을 되풀이하면 한 번 다시 받기 ----
+// Haiku는 반례 사례 20건 중 14건에서 첫째 줄(알게 된 것)에 둘째 줄(다시 생각한 것)과 같은 대상 항목을 적었습니다.
+test("principle: a first summary line that repeats the counter target is asked again", async () => {
+  const dup = VS(["1953년에 전쟁은 끝난 게 아니라 멈췄다", "1953년에 전쟁이 끝난 게 아니라 멈췄다", "정전과 종전은 어떻게 다를까요?"], "revisit");
+  const fixed = VS(["북한이 남침했고 유엔군이 도와주었다", "1953년에 전쟁이 끝난 게 아니라 멈췄다", "정전과 종전은 어떻게 다를까요?"], "revisit");
+  const { fake, s } = make([CHECK, dup, fixed]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("아, 멈춘 거네요");
+  assert.equal(fake.calls.length, 3);
+  assert.match(lastNote(fake), /대상 항목/); assert.match(lastNote(fake), /판정은 그대로/);
+  assert.deepEqual(st.summary, fixed.summary); assert.equal(st.fallbacks, 0);
+});
+test("principle: the target check is only for counter — a reason summary about the asked item is kept", async () => {
+  const ok = VS(["북한이 남침해 전쟁이 시작되었다", "힘으로 통일하려고 쳐들어왔다", "정전과 종전은 어떻게 다를까요?"], "strong");
+  const { fake, s } = make([REASON, ok]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("힘으로 통일하려고요");
+  assert.equal(fake.calls.length, 2); assert.deepEqual(st.summary, ok.summary);
+});
+test("lint: real Haiku and Sonnet first lines after a counterexample", () => {
+  const items = ["고조선은 단군왕검이 세웠다", "발해는 삼국 시대에 고구려와 나란히 있던 나라다", "고려는 몽골에 오랫동안 맞서 싸웠다"];
+  const checks = ["ok", "think", "ok"];
+  const out = (l1) => ({ stage: "verdict", question: "", verdict: "revisit", summary: [l1, "발해는 고구려가 망한 뒤에 세워진 나라이다", "발해는 왜 고구려를 이었다고 했을까요?"] });
+  assert.match(E.lint.styleProblem(out("고구려가 망한 뒤 고구려 사람들이 발해를 세웠어요"), items, checks, 1, "counter"), /대상 항목/);
+  assert.equal(E.lint.styleProblem(out("단군왕검이 고조선을 세웠고 고려는 몽골에 오래 맞섰다"), items, checks, 1, "counter"), null);
+  // 다른 맞는 항목이 없으면(나머지가 outside) 첫째 줄을 따지지 않습니다.
+  assert.equal(E.lint.styleProblem(out("고구려가 망한 뒤 고구려 사람들이 발해를 세웠어요"), items, ["outside", "think", "outside"], 1, "counter"), null);
+});

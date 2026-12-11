@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>소넷·하이쿠 비교 (교사용)</title>
+<meta name="claude:search" content="초등 사회 학습정리 앱의 세 가지 대화 방법을 정해진 가상 학생으로 돌려 AI 모델끼리 질문과 판정을 견주는 교사용 점검 화면입니다. 모델·방법·단원·회차를 고르고 돌리면 경우마다 결과가 표로 쌓이고 저장됩니다. 모델 비교표, 실제 AI 점검 도구.">
+<!-- 웹앱 세 방법(methods/elenchus.js·friend.js·detective.js)을 실제 AI 점검 가상 학생(tests/live-*-cases.js)으로 돌려
+     모델끼리 견주는 교사용 화면입니다. 아티팩트의 sample 기능을 쓰므로 API 키 없이 이 계정의 구독 한도에서 돕니다.
+     결과는 db의 mc_<회차>_<모델> 모음에 경우마다 남고, 이미 남은 경우는 건너뛰므로 끊겨도 같은 회차로 다시 누르면 이어서 돕니다. -->
+<style>
+  :root { --bg: #f4f6f9; --paper: #fff; --ink: #1f2430; --soft: #5b6270; --line: #dfe3ea; --accent: #1865f2; --ok: #1f7a4d; --warn: #a14a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14171d; --paper: #1d212a; --ink: #e8ebf1; --soft: #a3a9b6; --line: #2f3542; --accent: #6ea0ff; --ok: #5fc495; --warn: #f0a35c; color-scheme: dark } }
+  body { background: var(--bg); color: var(--ink); font-family: "Noto Sans KR", "Malgun Gothic", sans-serif; margin: 0; padding: 16px; }
+  h1 { font-size: 1.3rem; margin: 0 0 6px; }
+  p.lead { color: var(--soft); margin: 0 0 12px; font-size: .9rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
+  label { display: inline-flex; gap: 6px; align-items: center; }
+  button { font: inherit; padding: 10px 22px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  select { font: inherit; padding: 6px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+  #status { color: var(--soft); min-height: 1.4em; margin-bottom: 8px; }
+  .wrap { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: .8rem; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  td.same { color: var(--ok); font-weight: 700; } td.diff { color: var(--warn); font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>소넷·하이쿠 비교 (교사용)</h1>
+<p class="lead">웹앱의 세 방법을 같은 가상 학생으로 모델마다 돌립니다. 학생 답은 정해져 있어서 달라지는 것은 AI 쪽뿐입니다. 결과는 이 아티팩트의 저장소에 남습니다.</p>
+<div class="bar">
+  <label><input type="checkbox" id="m-sonnet" checked> Sonnet 5.5</label>
+  <label><input type="checkbox" id="m-haiku" checked> Haiku 5.5</label>
+  <label>방법 <select id="method"><option value="all">세 방법 모두</option><option value="elenchus">엘렌코스</option><option value="friend">모르는 친구</option><option value="detective">오답 탐정</option></select></label>
+  <label>단원 <select id="unit"><option value="all">1·2·3단원</option><option value="1,2">1·2단원</option><option value="3">3단원</option></select></label>
+  <label>회차 <select id="tag"><option>r1</option><option>r2</option><option>r3</option><option>r4</option><option>r5</option><option>r6</option></select></label>
+  <button id="run" type="button">돌리기</button>
+  <button id="stop" type="button" class="ghost" disabled>멈추기</button>
+</div>
+<div id="status" role="status">준비 중…</div>
+<div class="wrap"><table><thead><tr><th>모델</th><th>방법</th><th>경우</th><th>결과</th><th>기대</th><th>일치</th><th>질문</th><th>대체</th><th>호출</th><th>초</th></tr></thead><tbody id="rows"></tbody></table></div>
+
+<script src="data/units.js"></script>
+<script src="data/topic-1-1.js"></script>
+<script src="data/topic-1-2.js"></script>
+<script src="data/topic-1-3.js"></script>
+<script src="data/topic-2-1.js"></script>
+<script src="data/topic-2-2.js"></script>
+<script src="data/topic-3-1.js"></script>
+<script src="data/topic-3-2.js"></script>
+<script src="data/detective-1-1.js"></script>
+<script src="data/detective-1-2.js"></script>
+<script src="data/detective-1-3.js"></script>
+<script src="data/detective-2-1.js"></script>
+<script src="data/detective-2-2.js"></script>
+<script src="data/detective-3-1.js"></script>
+<script src="data/detective-3-2.js"></script>
+<script src="core/guard.js"></script>
+<script src="core/topic.js"></script>
+<script src="core/catalog.js"></script>
+<script src="core/ui.js"></script>
+<script src="artifact/llm.js"></script>
+<script src="methods/elenchus.js"></script>
+<script src="methods/friend.js"></script>
+<script src="methods/detective.js"></script>
+<script src="tests/live-cases.js"></script>
+<script src="tests/live-friend-cases.js"></script>
+<script src="tests/live-detective-cases.js"></script>
+<script>
+(function () {
+  const L = window.SokLLM, C = window.SokCatalog, G = window.SokGuard;
+  const E = window.SokElenchus, F = window.SokFriend, D = window.SokDetective;
+  const TOPICS = window.SOKRATES_TOPICS, UNITS = window.SOKRATES_UNITS;
+  const QUIZ = window.SokLiveCases.QUIZ;
+  const CASES = {
+    elenchus: window.SokLiveCases.cases,
+    friend: window.SokLiveFriendCases.cases,
+    detective: window.SokLiveDetectiveCases.cases,
+  };
+  const MODEL = { sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let db = null, sample = null, stopping = false;
+
+  const status = (t) => { $("status").textContent = t; };
+  status("저장소와 Claude 사용 권한을 기다리는 중…");
+  if (window.claude && window.claude.use) {
+    Promise.all([window.claude.use("db"), window.claude.use("sample")]).then(([d, s]) => {
+      db = d; sample = s;
+      status(db && sample ? "준비됐어요. [돌리기]를 누르세요." : "저장소나 Claude 사용 권한이 없어요. claude.ai에 로그인한 상태로 열어 주세요.");
+    });
+  } else status("이 화면은 claude.ai 아티팩트 안에서만 돌아요.");
+
+  const truthAnswer = (id) => {
+    for (const t of Object.values(TOPICS)) { const m = t.misconceptions.find((x) => x.id === id); if (m) return `아니에요. ${m.truth}.`; }
+    return null;
+  };
+
+  // ---- 방법마다 한 경우 돌리기(tests/live*.html 과 같은 순서·같은 판정) ----
+  async function runElenchus(c, llm) {
+    const sc = C.resolve(UNITS, TOPICS, { textbookId: c.textbookId, unitId: c.unitId, key: c.key });
+    const s = E.createSession({ topic: sc.topic, textbookId: sc.textbookId, lessonId: sc.choice.lessonId, llm });
+    const asked = [];
+    let st = await s.submitItems(c.items);
+    let i = 0;
+    while (st.phase === "asking") {
+      asked.push(st.question);
+      st = i < c.answers.length ? await s.submitAnswer(c.answers[i++]) : await s.finishNow();
+    }
+    const checksOk = (!c.expectChecks || JSON.stringify(st.checks) === JSON.stringify(c.expectChecks))
+      && (!c.expectOk || (st.checks && c.expectOk.every((k) => st.checks[k] === "ok")));
+    const quiz = st.mode === "counter" ? asked.filter((q) => QUIZ.test(q)).length : 0;
+    const same = st.phase === "done" && st.verdict === c.expect && checksOk && st.fallbacks === 0 && quiz === 0;
+    return {
+      result: st.phase === "error" ? `오류: ${st.error || ""}` : `${(st.checks || []).join("/")} · ${st.mode || "-"} · ${st.verdict || "-"}`,
+      expect: c.expect + (c.expectChecks ? ` (${c.expectChecks.join("/")})` : "") + (c.expectOk ? ` · ${c.expectOk.map((k) => k + 1).join(",")}번 ok` : ""),
+      same, fallbacks: st.fallbacks || 0, quiz,
+      detail: { items: c.items, checks: st.checks || [], mode: st.mode || "", verdict: st.verdict || "", questions: asked,
+        answers: c.answers.slice(0, asked.length), summary: st.summary || [], nextQuestion: st.nextQuestion || "" },
+    };
+  }
+
+  function friendExpectOk(e, turns) {
+    const marks = turns.map((t) => t.mark);
+    if (e.has && !e.has.every((m) => marks.includes(m))) return false;
+    if (e.at && !Object.entries(e.at).every(([k, m]) => marks[k] === m)) return false;
+    if (e.allTogether && !marks.filter(Boolean).every((m) => m === "together")) return false;
+    if (e.firstKind && !(turns[0] && e.firstKind.includes(turns[0].kind))) return false;
+    return true;
+  }
+  async function runFriend(c, llm) {
+    const sc = C.resolve(UNITS, TOPICS, { textbookId: c.textbookId, unitId: c.unitId, key: c.key });
+    const s = F.createSession({ topic: sc.topic, textbookId: sc.textbookId, lessonId: sc.choice.lessonId, llm });
+    let st = await s.submitExplanation(c.explanation);
+    let i = 0;
+    while (st.phase === "asking") {
+      if (st.kind === "mixup") st = await s.submitAnswer((c.byMisc && c.byMisc[st.misconception]) || (c.byTruth && truthAnswer(st.misconception)) || c.mixup);
+      else st = i < c.answers.length ? await s.submitAnswer(c.answers[i++]) : await s.finishNow();
+    }
+    const turns = st.turns || [];
+    const quiz = turns.filter((t) => QUIZ.test(t.q)).length;
+    const q2mix = turns.length < 2 || turns[1].kind === "mixup";
+    const same = st.phase === "done" && friendExpectOk(c.expect, turns) && st.fallbacks === 0 && quiz === 0 && q2mix;
+    const e = c.expect;
+    return {
+      result: st.phase === "error" ? `오류: ${st.error || ""}` : turns.map((t) => t.mark || "-").join(" / "),
+      expect: [e.has && `나옴 ${e.has.join(",")}`, e.at && Object.entries(e.at).map(([k, m]) => `${+k + 1}번 ${m}`).join(","), e.allTogether && "모두 together", e.firstKind && `첫 ${e.firstKind.join("/")}`].filter(Boolean).join(" · "),
+      same, fallbacks: st.fallbacks || 0, quiz,
+      detail: { explanation: c.explanation, turns: turns.map((t) => ({ kind: t.kind, misconception: t.misconception || "", reaction: t.reaction || "", q: t.q, a: t.a, mark: t.mark || "" })),
+        thanks: st.thanks || "", nextQuestion: st.nextQuestion || "" },
+    };
+  }
+
+  async function runDetective(c, llm) {
+    const sc = C.resolve(UNITS, TOPICS, { textbookId: c.textbookId, unitId: c.unitId, key: c.key });
+    const s = D.createSession({ topic: sc.topic, textbookId: sc.textbookId, lessonId: sc.choice.lessonId, llm, problemIds: [c.problem] });
+    let st = await s.start();
+    const p = st.problems[0];
+    let w = 0;
+    for (const tap of c.taps) {
+      if (st.phase !== "asking" || st.step !== "pick") break;
+      const looked = new Set(st.records[0].wrongTaps.map((x) => x.index));
+      const k = tap === "hidden" ? p.hidden : [0, 1, 2, 3].find((n) => n !== p.hidden && !looked.has(n));
+      st = await s.select(k);
+      st = await s.submitReason(tap === "hidden" ? c.reason : c.wrongReasons[w++]);
+    }
+    let a = 0;
+    while (st.phase === "asking" && st.step === "follow") st = a < c.answers.length ? await s.submitAnswer(c.answers[a++]) : await s.finishNow();
+    const r = st.records[0];
+    const turns = r.turns || [];
+    let said = r.reason || "";
+    const leaks = [];
+    for (const t of turns) { const lw = D.leakIn(t.q, p.leakWords, said); if (lw) leaks.push(lw); said += " " + t.a; }
+    const quiz = turns.filter((t) => QUIZ.test(t.q) || D.isChoice(t.q) || D.isFactQuestion(t.q)).length;
+    const same = st.phase !== "error" && c.expect.mark.includes(r.mark) && st.fallbacks === 0 && quiz === 0 && leaks.length === 0;
+    return {
+      result: st.phase === "error" ? `오류: ${st.error || ""}` : (r.mark || "-") + (leaks.length ? ` · 정답 낱말 먼저 ${leaks.join(",")}` : ""),
+      expect: c.expect.mark.join("/"), same, fallbacks: st.fallbacks || 0, quiz,
+      detail: { problem: c.problem, hidden: p.sentences[p.hidden], key: p.key, reason: r.reason || "", wrongTaps: r.wrongTaps.map((x) => x.reason),
+        turns: turns.map((t) => ({ q: t.q, a: t.a })), mark: r.mark || "", leaks },
+    };
+  }
+  const RUN = { elenchus: runElenchus, friend: runFriend, detective: runDetective };
+  const NAME = { elenchus: "엘렌코스", friend: "모르는 친구", detective: "오답 탐정" };
+
+  const td = (t, cls) => { const c = document.createElement("td"); c.textContent = t; if (cls) c.className = cls; return c; };
+  function addRow(rec) {
+    const tr = document.createElement("tr");
+    const qs = rec.detail ? (rec.detail.questions || (rec.detail.turns || []).map((t) => t.q)) : [];
+    tr.append(td(rec.short), td(NAME[rec.method]), td(rec.name), td(rec.result || rec.error || ""), td(rec.expect || ""),
+      td(rec.error ? "오류" : rec.same ? "같음" : "다름", rec.same ? "same" : "diff"),
+      td(qs.map((q) => `${q} (${G.charLen(q)})`).join(" / ")), td(String(rec.fallbacks || 0)), td(String(rec.calls || 0)), td(String(rec.secs || 0)));
+    $("rows").prepend(tr);
+  }
+
+  async function runOne(method, c, model) {
+    const llm = L.createClaudeLLM({ model, effort: "low" });
+    let calls = 0, cause = "";
+    // 방법 코드가 오류를 고정 문구로 바꾸므로, 실제 까닭(sample 의 code·message)을 여기서 따로 남깁니다.
+    const counted = { async call(req) {
+      calls++;
+      try { return await llm.call(req); }
+      catch (e) { cause = `${(e && e.code) || ""} ${String((e && e.message) || e)}`.trim().slice(0, 200); throw e; }
+    } };
+    const t0 = performance.now();
+    const out = await RUN[method](c, counted);
+    if (cause && /^오류/.test(out.result || "")) out.result += ` · 까닭: ${cause}`;
+    return { ...out, calls, cause, secs: Math.round((performance.now() - t0) / 100) / 10 };
+  }
+
+  $("stop").addEventListener("click", () => { stopping = true; $("stop").disabled = true; status("이번 경우까지 하고 멈춥니다"); });
+
+  $("run").addEventListener("click", async () => {
+    if (!db || !sample) { status("저장소나 Claude 사용 권한이 아직 없어요. 잠시 뒤 다시 눌러 주세요."); return; }
+    const models = Object.keys(MODEL).filter((k) => $(`m-${k}`).checked);
+    const methods = $("method").value === "all" ? Object.keys(RUN) : [$("method").value];
+    const unit = $("unit").value, tag = $("tag").value;
+    const wantUnit = (c) => unit === "all" || unit.split(",").includes(String(c.unitId));
+    $("run").disabled = true; $("stop").disabled = false; stopping = false; $("rows").textContent = "";
+    let done = 0, skipped = 0, failed = 0;
+    outer:
+    for (const short of models) {
+      const model = MODEL[short];
+      const coll = `mc_${tag}_${short}`;
+      // sample 은 실제로 답한 모델을 알려 주지 않으므로, 모델마다 한 번 물어 기록합니다.
+      let answeredBy = "";
+      try { const probe = await sample("'네' 한 글자로만 답하세요.", L.optionsFor({ model, effort: "low" })); answeredBy = probe.modelApplied || `${probe.modelTierApplied} 등급`; }
+      catch (e) { answeredBy = `확인 못 함(${(e && e.code) || "오류"})`; }
+      try { await db.doc(`${coll}/_meta`).set({ model, answeredBy, effort: "low", at: new Date().toISOString() }); } catch (e) { /* 기록 실패는 넘어갑니다 */ }
+      for (const method of methods) {
+        const list = CASES[method].map((c, idx) => ({ c, idx })).filter(({ c }) => wantUnit(c));
+        for (const { c, idx } of list) {
+          if (stopping) break outer;
+          const id = `${method}-${String(idx).padStart(2, "0")}`;
+          const ref = db.doc(`${coll}/${id}`);
+          try { const snap = await ref.get(); if (snap && snap.exists && !(snap.data() || {}).error) { skipped++; continue; } } catch (e) { /* 없으면 돌립니다 */ }
+          let rec;
+          for (let tries = 0; ; tries++) {
+            status(`${short} · ${NAME[method]} · ${c.name} · 답한 모델 ${answeredBy} · 끝 ${done} · 건너뜀 ${skipped} · 오류 ${failed}`);
+            try { rec = await runOne(method, c, model); }
+            catch (e) { rec = { error: String((e && e.message) || e).slice(0, 200) }; }
+            if (!rec.error && !/^오류/.test(rec.result || "")) break;
+            if (stopping || tries >= 8) break;
+            // 사용량 제한이나 일시 오류면 1분 쉬고 같은 경우를 다시 돌립니다(최대 8번).
+            for (let left = 60; left > 0 && !stopping; left -= 5) { status(`잠시 쉬는 중(${left}초) · ${rec.error || rec.result}`); await sleep(5000); }
+          }
+          rec = { ...rec, id, method, idx, name: c.name, group: c.group || "", unitId: c.unitId, textbookId: c.textbookId, key: c.key, model, short, answeredBy };
+          if (rec.error || /^오류/.test(rec.result || "")) failed++; else done++;
+          try { await ref.set(rec); } catch (e) { rec.error = (rec.error || "") + " (저장 실패)"; }
+          addRow(rec);
+        }
+      }
+    }
+    status(`${stopping ? "멈춤" : "끝"} · 새로 돈 경우 ${done} · 건너뜀 ${skipped} · 오류 ${failed}`);
+    $("run").disabled = false; $("stop").disabled = true;
+  });
+})();
+</script>
+</body>
+</html>
