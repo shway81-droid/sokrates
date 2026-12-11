@@ -40,5 +40,8 @@ test("friend live cases: 답은 비어 있지 않고, byMisc 의 id 는 데이�
     for (const id of Object.keys(c.byMisc || {})) assert.ok(allMisc.has(id), `${c.name}: ${id}`);
     assert.ok(c.expect && Object.keys(c.expect).length > 0, c.name);
   }
-  for (const id of allMisc) assert.ok(CORRECT[id], `바로잡는 답이 없음: ${id}`);
+  // 바로잡는 답은 가상 학생이 있는 단원의 오개념에만 필요합니다(지금은 3단원 학생뿐).
+  const caseUnits = new Set(cases.map((c) => String(c.unitId)));
+  const caseTopics = units.filter((u) => caseUnits.has(String(u.id))).flatMap((u) => u.topics);
+  for (const tid of caseTopics) for (const m of topics[tid].misconceptions) assert.ok(CORRECT[m.id], `바로잡는 답이 없음: ${m.id}`);
 });

@@ -38,7 +38,20 @@ for (const t of topics) {
     }
   });
 }
-test("units list topics in order", () => assert.deepEqual(units.find((u) => u.id === 3).topics, ["3-1", "3-2"]));
+test("units list topics in order", () => {
+  assert.deepEqual(units.map((u) => u.id), [1, 2, 3]);
+  assert.deepEqual(units.find((u) => u.id === 1).topics, ["1-1", "1-2", "1-3"]);
+  assert.deepEqual(units.find((u) => u.id === 2).topics, ["2-1", "2-2"]);
+  assert.deepEqual(units.find((u) => u.id === 3).topics, ["3-1", "3-2"]);
+});
+test("every unit topic has a data file and matching unit", () => {
+  for (const u of units) for (const id of u.topics) {
+    const t = byId(id);
+    assert.ok(t, `${id} 파일 없음`);
+    assert.equal(t.unit, u.id, `${id} 단원 번호`);
+    assert.equal(t.unitTitle, u.title, `${id} 단원 제목`);
+  }
+});
 
 // 2026-11-24 교과서 원문 대조 검증을 마친 6·25 내용이 옮기면서 바뀌지 않았는지 확인합니다.
 test("6·25 kept as verified", () => {

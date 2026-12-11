@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const DATA = path.join(__dirname, "..", "data");
-const topics = ["topic-3-1.js", "topic-3-2.js"].map((f) => require(path.join(DATA, f)));
+const topicFiles = fs.readdirSync(DATA).filter((f) => /^topic-\d+-\d+\.js$/.test(f));
+const topics = topicFiles.map((f) => require(path.join(DATA, f)));
 const miscById = new Map(topics.flatMap((t) => t.misconceptions.map((m) => [m.id, m])));
 const files = fs.readdirSync(DATA).filter((f) => /^detective-\d+-\d+\.js$/.test(f));
 const sets = files.map((f) => require(path.join(DATA, f)));
@@ -15,8 +16,8 @@ const squash = (s) => String(s).replace(/\s+/g, "");
 // data.test.js 와 같은 퀴즈 꼴(이름·숫자를 맞히게 하는 질문)
 const QUIZ = /이름은 무엇|이름이 무엇|무엇이라고 부를|부르는 말|몇 개|몇 나라|나라의 수|걸린 날|몇 년/;
 
-test("detective data files exist for 3-1 and 3-2", () => {
-  assert.deepEqual(sets.map((d) => d.topic).sort(), ["3-1", "3-2"]);
+test("every topic has a detective data file", () => {
+  assert.deepEqual(sets.map((d) => d.topic).sort(), topics.map((t) => t.id).sort());
 });
 
 test("each misconception has exactly 2 problems", () => {
@@ -48,10 +49,10 @@ test("four sentences within 40 chars, hidden in 0..3", () => {
   }
 });
 
-test("hidden positions are spread", () => {
-  for (let i = 0; i < 4; i++) {
-    const n = problems.filter((p) => p.hidden === i).length;
-    assert.ok(n >= 8, `숨은 위치 ${i}가 ${n}개뿐`);
+test("hidden positions are spread (each position ≥ 1/5 per file)", () => {
+  for (const d of sets) for (let i = 0; i < 4; i++) {
+    const n = d.problems.filter((p) => p.hidden === i).length;
+    assert.ok(n >= d.problems.length / 5, `${d.topic}: 숨은 위치 ${i}가 ${n}개뿐(전체 ${d.problems.length})`);
   }
 });
 
