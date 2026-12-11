@@ -133,6 +133,11 @@
   const CHOICE_Q = /요\s*,|아니면/;
   const QUIZ_Q = /어느\s?(도시|나라|곳|해|달|날)|몇\s?(월|년|일|개|명|나라|번째)|언제|어디(서|에서|였)|이름(은|이)\s?무엇|무엇이라고\s?부르/;
   const FIRST_WORDS_Q = /처음(에)?\s?(한\s?)?말/;
+  // 웹판(methods/elenchus.js)과 같은 두 규칙:
+  // - "~아닐까요?", "~지 않았을까요?"는 답을 말하고 맞장구를 기다리는 질문입니다.
+  // - "~했다면 … 언제 했을까요?"처럼 학생 말을 따라간 가정은 퀴즈가 아닙니다.
+  const LEADING_Q = /(지\s*않았(을까요|나요)|아니(었)?을까요|아닐까요|아니었나요)\s*[?？]?\s*$/;
+  const HYPOTHESIS = /다면|라면|려면|었으면|였으면|했으면/;
   const FORBIDDEN = /틀렸|정답|오답|반례/;
   const SUMMARY_MAX = 45;
   const DONT_KNOW = /모르|몰라/;
@@ -142,7 +147,8 @@
 
   function questionProblem(q) {
     if (CHOICE_Q.test(q)) return "질문이 답을 늘어놓고 고르게 함 — 보기 없이 학생이 스스로 말하게 묻기";
-    if (QUIZ_Q.test(q)) return "질문이 외운 사실(도시·달·때·곳·이름)을 대게 하는 퀴즈임 — 학생 말을 따랐을 때의 어긋남을 상식으로 따져 보게 묻기";
+    if (QUIZ_Q.test(q) && !HYPOTHESIS.test(q)) return "질문이 외운 사실(도시·달·때·곳·이름)을 대게 하는 퀴즈임 — 학생 말을 따랐을 때의 어긋남을 상식으로 따져 보게 묻기";
+    if (LEADING_Q.test(String(q).trim())) return "질문이 '~아닐까요?'처럼 답을 넌지시 알려 줌 — 답을 담지 말고 학생이 스스로 말하게 묻기";
     if (FIRST_WORDS_Q.test(q)) return "질문이 '처음 한 말'을 가리켜 틀렸음을 알림 — 처음 말의 내용을 넣어 묻기";
     if (FORBIDDEN.test(q)) return "질문에 '틀렸', '정답', '오답', '반례' 같은 말이 있음";
     return null;
@@ -221,6 +227,7 @@
     async function ask(task, schema, stages, extraProblem = () => null) {
       const gen = generation;
       let content = buildMessage(task);
+      let kept = null; // 모양은 맞고 원칙에만 걸린 첫 답: 다시 받은 답의 모양이 깨지면 이 답을 씁니다
       for (let attempt = 1; attempt <= 2; attempt++) {
         const out = await llm.call({ system: SYSTEM_PROMPT, messages: [{ role: "user", content }], schema });
         if (gen !== generation) throw CANCELLED;
@@ -228,9 +235,11 @@
         if (!problem) {
           const style = styleProblem(out, state.items, state.checks) || extraProblem(out);
           if (!style || attempt === 2) return out;
+          kept = out;
           content = buildMessage(task, `[앞 응답을 고쳐 주세요: ${style}] 이 점만 고쳐 다시 내세요.`);
           continue;
         }
+        if (kept) return kept;
         content = buildMessage(task, `[앞 응답의 모양이 맞지 않았어요: ${problem}] 이 점만 고쳐 다시 내세요.`);
       }
       state.fallbacks++;
