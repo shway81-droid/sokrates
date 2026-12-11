@@ -56,7 +56,7 @@
 
 [세 줄 정리 쓰는 법]
 - 학생에게 보여 주는 글입니다. "학생이", "학생은" 같은 3인칭과 "반례" 같은 어려운 말을 쓰지 않고, 줄 앞에 칸 이름(예: "알게 된 것:")을 붙이지 않습니다.
-- 첫째 줄 "알게 된 것": 학생이 문답이나 배운 3가지에서 맞게 말한 교과서 내용만 적습니다. 학생이 하지 않은 말을 보태지 않고, 오개념은 적지 않습니다. 판정 보류일 때는 학생이 끝까지 고치지 않은 대상 항목의 바른 내용(예: "민간인도 많이 다쳤다")을 적지 않습니다. 그런 내용이 없으면 "오늘 배운 내용을 아직 말로 꺼내지 못했어요"처럼 씁니다.
+- 첫째 줄 "알게 된 것": 학생이 문답이나 배운 3가지에서 맞게 말한 교과서 내용만 적습니다. 반례를 던진 대상 항목은 둘째 줄에서 다루므로, 첫째 줄에는 대상 항목이 아닌 다른 "ok" 항목을 적습니다(둘째 줄과 같은 내용을 되풀이하지 않습니다). 학생이 하지 않은 말을 보태지 않고, 오개념은 적지 않습니다. 판정 보류일 때는 학생이 끝까지 고치지 않은 대상 항목의 바른 내용(예: "민간인도 많이 다쳤다")을 적지 않습니다. 그런 내용이 없으면 "오늘 배운 내용을 아직 말로 꺼내지 못했어요"처럼 씁니다.
 - 둘째 줄 "다시 생각한 것":
   · 다시 볼 생각(revisit): 학생이 고쳐 말한 고친 생각 자체를 사실 문장으로 씁니다. "처음에는", "고쳤다", "생각했다" 같은 말은 쓰지 않습니다(예: "처음에는 대통령 선거라고 생각했다"가 아니라 "5·10 총선거로는 국회의원을 뽑았다").
   · 판정 보류(hold)에서 학생이 생각을 바꾸지 않았으면, 학생이 말한 생각을 그대로 "~라고 생각했어요"로 적습니다. 학생이 깨닫지 않은 바른 생각을 학생이 깨달은 것처럼 적지 않습니다.
@@ -154,8 +154,27 @@
     return words.length >= 2 && words.every((w) => l.includes(w));
   }
 
+  // 두 글에서 겹치는 두 글자 묶음이 item 쪽 묶음의 몇 할인지(띄어쓰기·문장부호 무시).
+  const pairs = (s) => { const t = String(s).replace(/[^가-힣A-Za-z0-9]/g, ""); const b = new Set(); for (let i = 0; i < t.length - 1; i++) b.add(t.slice(i, i + 2)); return b; };
+  function coverOf(line, item) {
+    const L = pairs(line), I = pairs(item);
+    if (!I.size) return 0;
+    let n = 0;
+    for (const x of I) if (L.has(x)) n++;
+    return n / I.size;
+  }
+  // 반례 뒤 정리에서 첫째 줄이 다른 맞는 항목이 아니라 대상 항목을 다시 적었는지(둘째 줄과 같은 내용 되풀이).
+  // Sonnet·Haiku 비교(2026-12-11)에서 Haiku가 반례 사례 20건 중 14건에서 이렇게 썼고, Sonnet은 0건이었습니다.
+  function learnedRepeatsTarget(line, items, checks, target) {
+    if (!Number.isInteger(target) || !items || !checks || !items[target]) return false;
+    const others = items.filter((_, i) => i !== target && checks[i] === "ok");
+    if (!others.length) return false;
+    const onTarget = coverOf(line, items[target]);
+    return onTarget >= 0.1 && onTarget > Math.max(...others.map((t) => coverOf(line, t)));
+  }
+
   // out은 모양 검사(guard)를 통과한 응답입니다(summary는 세 줄 배열). 걸리면 까닭, 아니면 null.
-  function styleProblem(out, items, checks) {
+  function styleProblem(out, items, checks, target = null, mode = null) {
     if (out.stage === "check") {
       const has = (c) => out.checks.includes(c);
       if (out.mode !== "counter" && has("think")) return "think 항목이 있으면 mode는 counter — 그 think 항목을 target으로";
@@ -166,6 +185,8 @@
     const lines = out.summary.map((t) => t.trim());
     for (const [i, t] of lines.slice(0, 2).entries())
       if (SAID_IT.test(t)) return `세 줄 정리 ${i + 1}번째 줄이 "~을 말했어요"처럼 말한 일을 적음 — 배운 내용 자체를 사실 문장으로 쓰기`;
+    if (mode === "counter" && learnedRepeatsTarget(lines[0], items, checks, target))
+      return "첫째 줄(알게 된 것)이 반례를 던진 대상 항목을 다시 적어 둘째 줄과 겹침 — 첫째 줄은 대상이 아닌 다른 맞는 항목으로 쓰기";
     if (CHOICE_Q.test(lines[2])) return `셋째 줄(다음 시간 확인할 것)이 ${CHOICE_NOTE}`;
     const off = (items || []).filter((_, i) => checks && checks[i] === "outside");
     if (off.some((t) => lines.some((l) => copiedFrom(t, l)))) return "세 줄 정리에 주제와 관계없는 말(outside 항목)을 옮김 — 정리에서 빼기";
@@ -244,7 +265,7 @@ ${text}`, cache_control: { type: "ephemeral" } },
         const v = checkStep(out, allowedStages);
         if (v.ok) {
           if (kept) return out;
-          let soft = styleProblem(out, state.items, state.checks);
+          let soft = styleProblem(out, state.items, state.checks, state.target, state.mode);
           let questionOnly = out.stage === "question";
           if (!soft) {
             const extra = extraProblem(out); // { why, questionOnly } 또는 null
