@@ -144,6 +144,25 @@
   const SAID_IT = /(말했|떠올렸|기억했|기억해\s?냈)어요$/; // 배운 내용 대신 "~을 말했어요"처럼 말한 일을 적음
   const CHOICE_NOTE = "답을 늘어놓고 고르게 함 — 보기 없이 학생이 스스로 말하게 묻기";
 
+  // 답을 흘리는 질문은 모양 검사처럼 막습니다(두 번 걸리면 기본 질문). 기본 모델 Haiku는 프롬프트만으로는 가끔 이렇게 묻습니다.
+  // - 퀴즈: 외운 사실(도시·해·때·곳·이름)을 대게 함. 아티팩트판 QUIZ_Q와 같습니다.
+  //   r2 비교(2026-12-11)에서 Haiku가 "이봉창이 노린 일본 왕의 마차는 어느 도시에 있었을까요?"를 냈습니다.
+  // - 넌지시 알려 주기: "~아닐까요?", "~지 않았을까요?"는 답을 말하고 맞장구를 기다리는 질문입니다(오답 탐정 LEADING과 같음).
+  // - 맞고 틀림을 말하는 낱말
+  const QUIZ_Q = /어느\s?(도시|나라|곳|해|달|날)|몇\s?(월|년|일|개|명|나라|번째)|언제|어디(서|에서|였)|이름(은|이)\s?무엇|무엇이라고\s?부르/;
+  // "~지 않을까요?"(현재)는 "싸우지 않은 사람은 다치지 않을까요?"처럼 학생 생각을 그대로 따져 보는 반례로도 써서 뺍니다.
+  const LEADING_Q = /(지\s*않았(을까요|나요)|아니(었)?을까요|아닐까요|아니었나요)\s*[?？]?\s*$/;
+  // "~했다면 … 언제 했을까요?"처럼 학생 주장을 따라가 어긋남을 보게 하는 가정은 퀴즈로 보지 않습니다(오답 탐정 NOT_FACT와 같음).
+  const HYPOTHESIS = /다면|라면|려면|었으면|였으면|했으면/;
+  const JUDGE_WORDS = /정답|틀린|틀렸|오답|반례/;
+  function questionProblem(q) {
+    const t = String(q ?? "").trim();
+    if (QUIZ_Q.test(t) && !HYPOTHESIS.test(t)) return "외운 사실(도시·해·때·곳·이름)을 대게 하는 퀴즈 질문 — 학생 말이 맞다면 생기는 어긋남을 상식으로 따져 보게 묻기";
+    if (LEADING_Q.test(t)) return "'~아닐까요?', '~지 않았을까요?'처럼 답을 넌지시 알려 주는 질문 — 답을 담지 말고 학생이 스스로 말하게 묻기";
+    if (JUDGE_WORDS.test(t)) return "질문에 '정답', '틀린' 같은 말이 있음 — 맞고 틀림을 말하지 말고 묻기";
+    return null;
+  }
+
   // outside 항목을 정리에 옮겼는지: 통째로 들어 있거나, 조사만 바뀐 채 낱말(2자 이상)이 모두 들어 있으면 옮긴 것으로 봅니다.
   function copiedFrom(item, line) {
     const sq = (t) => String(t).replace(/[\s.]/g, "");
@@ -247,10 +266,20 @@ ${text}`, cache_control: { type: "ephemeral" } },
     const squash = (q) => String(q).replace(/\s+/g, "");
     function checkStep(out, allowedStages) {
       const v = G.validateStep(out, allowedStages);
-      if (v.ok && out.stage === "question" && state.turns.some((t) => squash(t.q) === squash(out.question)))
+      if (!v.ok) return v;
+      if (out.stage === "question" && state.turns.some((t) => squash(t.q) === squash(out.question)))
         return { ok: false, reason: "앞에서 한 질문과 같음 — 학생의 마지막 답에 맞춰 다른 질문을 낼 것" };
+      if (out.stage === "check" || out.stage === "question") {
+        const p = questionProblem(out.question);
+        if (p) return { ok: false, reason: p };
+      }
       return v;
     }
+
+    // 확인 단계가 질문 때문에만 걸렸는지: 판단(checks·target·mode)이 맞으면 그 판단은 살리고 질문만 기본 질문으로 바꿉니다.
+    // 판단까지 버리고 세 항목을 모두 think로 두면, 맞게 말한 학생 화면에도 "더 생각해 볼 것"이 세 번 뜹니다.
+    const judgmentOk = (out) => !!out && out.stage === "check" && G.validateStep({ ...out, question: G.DEFAULT_QUESTION }, ["check"]).ok;
+    let salvage = null; // 마지막 callChecked에서 모양 검사에 걸렸지만 판단은 맞았던 확인 단계 답
 
     // AI를 부르고 검사합니다. 모양 검사(guard)에 걸리면 까닭을 알려 주고 다시 받습니다(질문은 두 번, 세 줄 정리는 세 번까지).
     // 원칙(styleProblem, extraProblem)에만 걸리면 한 번만 다시 받고, 다시 받은 답은 원칙에 걸려도 씁니다.
@@ -259,6 +288,7 @@ ${text}`, cache_control: { type: "ephemeral" } },
       const gen = generation;
       let content = buildMessage(task);
       let kept = null; // 모양은 맞고 원칙에만 걸린 첫 답
+      salvage = null;
       for (let fails = 0; ;) {
         const out = toLines(await llm.call({ system, messages: [{ role: "user", content }], schema }));
         if (gen !== generation) throw CANCELLED; // 기다리는 동안 [다음 학생]을 눌렀으면 결과를 버립니다
@@ -285,6 +315,7 @@ ${text}`, cache_control: { type: "ephemeral" } },
           continue;
         }
         fails++;
+        if (judgmentOk(out)) salvage = out;
         const stage = out && out.stage;
         if (fails >= (stage === "verdict" ? 3 : 2)) break;
         if (stage === "verdict") {
@@ -331,11 +362,13 @@ ${text}`, cache_control: { type: "ephemeral" } },
       const out = await callChecked(
         'stage "check" — 세 항목을 확인하고 target, mode, 첫 질문을 정하세요.',
         SCHEMAS.check, ["check"]);
-      if (out) {
-        Object.assign(state, { checks: out.checks, target: out.target, mode: out.mode, question: out.question.trim() });
-        state.misconception = scopeMiscIds.has(out.misconception) ? out.misconception : null;
+      const use = out || salvage;
+      if (use) {
+        Object.assign(state, { checks: use.checks, target: use.target, mode: use.mode, question: out ? out.question.trim() : G.DEFAULT_QUESTION });
+        state.misconception = scopeMiscIds.has(use.misconception) ? use.misconception : null;
       } else {
-        Object.assign(state, { checks: ["think", "think", "think"], target: 0, mode: "counter", question: G.DEFAULT_QUESTION });
+        // 판단도 쓸 수 없으면 맞고 틀림을 정하지 않습니다: 세 항목 모두 "교과서에서 함께 찾아봐요"로 두고 이유를 묻습니다(아티팩트판과 같음).
+        Object.assign(state, { checks: ["unsure", "unsure", "unsure"], target: 0, mode: "reason", question: G.DEFAULT_QUESTION });
       }
       state.maxQuestions = state.mode === "reason" ? 2 : 3;
       state.phase = "asking";
@@ -361,12 +394,14 @@ ${text}`, cache_control: { type: "ephemeral" } },
       lastAction = action;
       state.phase = "waiting";
       state.error = null;
+      state.errorHint = null;
       try {
         await action();
       } catch (e) {
         if (e === CANCELLED) return snapshot();
         state.phase = "error";
         state.error = ERROR_MESSAGE;
+        state.errorHint = (e && e.hint) || null; // 선생님용 원인 안내(core/llm.js가 붙임)
         if (root && root.console) root.console.warn("[엘렌코스] AI 호출 실패:", e && e.message);
       }
       return snapshot();
@@ -392,6 +427,8 @@ ${text}`, cache_control: { type: "ephemeral" } },
       },
 
       async finishNow() {
+        // 오류 화면에서 누르면 AI를 다시 부르지 않고 기본 정리로 끝냅니다(학생이 쓴 글과 문답은 결과에 남음).
+        if (state.phase === "error") { applyVerdict(null); state.error = null; state.errorHint = null; return snapshot(); }
         if (state.phase !== "asking") return snapshot();
         return run(doVerdict);
       },
@@ -408,7 +445,7 @@ ${text}`, cache_control: { type: "ephemeral" } },
     };
   }
 
-  const SokElenchus = { id: "elenchus", name: "엘렌코스 학습정리", SYSTEM_PROMPT, SCHEMAS, ERROR_MESSAGE, createSession, lint: { styleProblem } };
+  const SokElenchus = { id: "elenchus", name: "엘렌코스 학습정리", SYSTEM_PROMPT, SCHEMAS, ERROR_MESSAGE, createSession, lint: { styleProblem, questionProblem } };
   if (isNode) module.exports = SokElenchus;
   else root.SokElenchus = SokElenchus;
 })(this);

@@ -75,23 +75,59 @@
     return { apiKey, dangerouslyAllowBrowser: true, timeout: 45000, maxRetries: 1 };
   }
 
+  // 오류를 선생님이 할 일로 바꿔 말합니다. 학생에게 보이는 문구(ERROR_MESSAGE)와 따로, 오류 화면 아래에 작게 나옵니다.
+  function describeError(e) {
+    const status = e && (e.status ?? e.statusCode);
+    const text = `${(e && e.name) || ""} ${(e && e.message) || ""}`;
+    if (status === 401) return "API 키가 맞지 않아요. [설정 확인]에서 키를 다시 넣어 주세요.";
+    if (status === 403) return "이 키로는 이 모델을 쓸 수 없어요. [설정 확인]에서 키나 모델을 바꿔 주세요.";
+    if (status === 429) return "사용 한도에 걸렸어요. 잠시 뒤 [다시 시도]를 눌러 주세요. 계속되면 Claude Console에서 한도를 확인해 주세요.";
+    if (status === 529 || /overloaded/i.test(text)) return "AI 서버가 붐벼요. 잠시 뒤 [다시 시도]를 눌러 주세요.";
+    if (typeof status === "number" && status >= 500) return "AI 서버에 잠깐 문제가 생겼어요. 잠시 뒤 [다시 시도]를 눌러 주세요.";
+    if (e && e.sdkLoad) return "AI 연결 도구를 받지 못했어요. 학교망에서 cdn.jsdelivr.net 접속이 막혔는지 확인해 주세요.";
+    if (/timeout|timed out/i.test(text)) return "AI 응답이 너무 오래 걸렸어요. 인터넷 연결을 확인하고 [다시 시도]를 눌러 주세요.";
+    if (/connection|network|fetch/i.test(text)) return "인터넷 연결이 끊겼어요. 연결을 확인하고 [다시 시도]를 눌러 주세요.";
+    return null;
+  }
+  const withHint = (e) => { if (e && typeof e === "object" && !e.hint) e.hint = describeError(e); return e; };
+
+  async function sdkClient(apiKey) {
+    let mod;
+    try { mod = await loadSdk(); } catch (e) { e.sdkLoad = true; throw e; }
+    const Anthropic = mod.default || mod.Anthropic;
+    return new Anthropic(clientOptions(apiKey));
+  }
+
   function createClaudeLLM(settings) {
     let client = null;
     return {
       async call({ system, messages, schema }) {
-        if (!client) {
-          const mod = await loadSdk();
-          const Anthropic = mod.default || mod.Anthropic;
-          client = new Anthropic(clientOptions(settings.apiKey));
+        try {
+          if (!client) client = await sdkClient(settings.apiKey);
+          const msg = await client.beta.messages.create(
+            buildRequest({ model: settings.model, effort: settings.effort, system, messages, schema }));
+          return parseResponse(msg);
+        } catch (e) {
+          throw withHint(e);
         }
-        const msg = await client.beta.messages.create(
-          buildRequest({ model: settings.model, effort: settings.effort, system, messages, schema }));
-        return parseResponse(msg);
       },
     };
   }
 
-  const SokLLM = { SDK_URL, MODELS, EFFORTS, DEFAULTS, KEYS, loadSettings, saveSettings, clearKey, buildRequest, parseResponse, clientOptions, createClaudeLLM };
+  // [설정]에서 키를 저장할 때 아주 짧은 호출로 키가 맞는지 확인합니다(첫 학생이 다 쓴 뒤에야 키 오류를 알게 되지 않게).
+  // 돌려주는 값: { ok: true } 또는 { ok: false, badKey, hint }. badKey가 아니면(연결 문제 등) 키는 저장해도 됩니다.
+  async function testKey(apiKey, model = DEFAULTS.model) {
+    try {
+      const client = await sdkClient(apiKey);
+      await client.messages.create({ model, max_tokens: 1, messages: [{ role: "user", content: "안녕" }] });
+      return { ok: true };
+    } catch (e) {
+      const status = e && (e.status ?? e.statusCode);
+      return { ok: false, badKey: status === 401 || status === 403, hint: describeError(e) };
+    }
+  }
+
+  const SokLLM = { SDK_URL, MODELS, EFFORTS, DEFAULTS, KEYS, loadSettings, saveSettings, clearKey, buildRequest, parseResponse, clientOptions, createClaudeLLM, describeError, testKey };
   if (typeof module !== "undefined" && module.exports) module.exports = SokLLM;
   else root.SokLLM = SokLLM;
 })(this);

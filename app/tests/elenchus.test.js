@@ -20,7 +20,7 @@ function fakeLLM(responses) {
   };
 }
 const three = ["북한이 남침했다", "유엔군이 도와주었다", "전쟁은 1953년에 끝났다"];
-const CHECK = { stage: "check", checks: ["ok", "ok", "think"], target: 2, mode: "counter", question: "1953년에 맺은 협정의 이름은 무엇이었나요?" };
+const CHECK = { stage: "check", checks: ["ok", "ok", "think"], target: 2, mode: "counter", question: "전쟁이 끝났다면 왜 지금도 휴전선이 있을까요?" };
 const REASON = { stage: "check", checks: ["ok", "ok", "ok"], target: 0, mode: "reason", question: "왜 그렇게 되었을까요?" };
 const Q = (q) => ({ stage: "question", question: q, verdict: "none", summary: [] });
 const V = (v) => ({ stage: "verdict", question: "", verdict: v, summary: ["알게 된 것", "다시 생각한 것", "정전과 종전은 어떻게 다를까요?"] });
@@ -73,7 +73,38 @@ test("guard fail retries once then default question", async () => {
   const { fake, s } = make([bad, bad]);
   const st = await s.submitItems(three);
   assert.equal(st.question, G.DEFAULT_QUESTION); assert.equal(fake.calls.length, 2);
-  assert.deepEqual(st.checks, ["think", "think", "think"]); assert.equal(st.mode, "counter");
+  // 질문만 걸렸으므로 AI의 판단(checks·target·mode)은 살립니다.
+  assert.deepEqual(st.checks, CHECK.checks); assert.equal(st.target, 2); assert.equal(st.mode, "counter");
+});
+test("an unusable judgment falls back to unsure ×3 with a reason question, not think ×3", async () => {
+  const bad = { ...CHECK, checks: ["ok", "ok", "ok"], mode: "counter" }; // counter 대상이 think가 아님
+  const { s } = make([bad, bad]);
+  const st = await s.submitItems(three);
+  assert.deepEqual(st.checks, ["unsure", "unsure", "unsure"]); assert.equal(st.mode, "reason");
+  assert.equal(st.question, G.DEFAULT_QUESTION); assert.equal(st.maxQuestions, 2); assert.equal(st.fallbacks, 1);
+});
+test("quiz, leading and judging questions are blocked like the shape check", async () => {
+  for (const q of ["전쟁은 몇 년에 끝났을까요?", "이봉창이 노린 마차는 어느 도시에 있었을까요?", "휴전선의 이름은 무엇일까요?",
+    "1953년에는 싸움만 멈춘 것 아닐까요?", "군인 말고 다른 사람도 다치지 않았을까요?", "정답이 뭘까요?", "틀린 생각은 어느 것일까요?"])
+    assert.ok(E.lint.questionProblem(q), q);
+  for (const q of [CHECK.question, "같은 사람이 도쿄와 상하이에서 모두 폭탄을 던졌을까요?", "북한군은 무엇을 이루려고 남쪽으로 쳐들어왔을까요?",
+    "1953년에 끝났다면 그 뒤로 싸움이 아예 없었을까요?", "임시 정부는 왜 중국 상하이에 세워졌을까요?", "커다란 덮개돌을 몇 사람이 들어 올릴 수 있을까요?",
+    "싸우지 않은 사람은 전쟁에서 다치지 않을까요?", "양반이 농사로 바빴다면 과거 공부는 언제 했을까요?"])
+    assert.equal(E.lint.questionProblem(q), null, q);
+  const quiz = { ...CHECK, question: "전쟁은 몇 년에 끝났을까요?" };
+  const { fake, s } = make([quiz, CHECK]);
+  const st = await s.submitItems(three);
+  assert.equal(fake.calls.length, 2); assert.equal(st.question, CHECK.question);
+  assert.match(msgText(fake.calls[1]), /퀴즈/);
+});
+test("finishNow on the error screen ends with the default summary without calling the AI", async () => {
+  const { fake, s } = make([CHECK, new Error("429")]);
+  await s.submitItems(three);
+  const err = await s.submitAnswer("아직 남북이 나뉘어 있어서요.");
+  assert.equal(err.phase, "error");
+  const st = await s.finishNow();
+  assert.equal(fake.calls.length, 2); assert.equal(st.phase, "done"); assert.equal(st.verdict, "hold");
+  assert.deepEqual(st.summary, G.DEFAULT_SUMMARY); assert.equal(st.turns.length, 1); assert.equal(st.error, null);
 });
 test("guard fail then success uses second", async () => {
   const bad = { ...CHECK, question: "정답은 정전 협정이에요." };

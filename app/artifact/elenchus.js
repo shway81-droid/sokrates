@@ -120,6 +120,8 @@
     }
     if (out.stage === "question" && !filled(out.question)) return "question이 비어 있음";
     if (out.stage === "verdict") {
+      // next 형식은 질문 단계용으로 "none"도 허용하므로, 판정 단계에서는 세 판정만 받습니다("none"이면 결과 화면이 깨짐).
+      if (!["strong", "revisit", "hold"].includes(out.verdict)) return "verdict는 strong, revisit, hold 중 하나여야 함";
       const s = out.summary || {};
       if (!["learned", "rethought", "nextQuestion"].every((k) => filled(s[k]))) return "summary 세 칸을 모두 채워야 함";
     }
@@ -284,12 +286,14 @@
       lastAction = action;
       state.phase = "waiting";
       state.error = null;
+      state.errorHint = null;
       try {
         await action();
       } catch (e) {
         if (e === CANCELLED) return snapshot();
         state.phase = "error";
         state.error = ERROR_MESSAGE;
+        state.errorHint = (e && e.hint) || null; // 선생님용 원인 안내(core/llm.js가 붙임)
         if (root && root.console) root.console.warn("[엘렌코스] AI 호출 실패:", e && e.message);
       }
       return snapshot();
@@ -312,6 +316,8 @@
         return run(state.turns.length >= state.maxQuestions ? doVerdict : doNext);
       },
       async finishNow() {
+        // 오류 화면에서 누르면 AI를 다시 부르지 않고 기본 정리로 끝냅니다(웹판과 같음).
+        if (state.phase === "error") { applyVerdict(null); state.error = null; state.errorHint = null; return snapshot(); }
         if (state.phase !== "asking") return snapshot();
         return run(doVerdict);
       },

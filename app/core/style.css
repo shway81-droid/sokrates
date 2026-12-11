@@ -188,6 +188,7 @@ textarea.listening { border-color: var(--accent); box-shadow: 0 0 0 4px var(--ac
 .mic-small svg { width: 20px; height: 20px; }
 
 .error-box { background: var(--hold-soft); color: var(--hold); border-radius: 16px; padding: 18px 24px; font-weight: 700; }
+.error-hint { margin-top: 8px; font-weight: 400; font-size: 0.8em; }
 
 /* 판정과 정리 */
 .verdict {
