@@ -312,12 +312,14 @@
       lastAction = action;
       state.phase = "waiting";
       state.error = null;
+      state.errorHint = null;
       try {
         await action();
       } catch (e) {
         if (e === CANCELLED) return snapshot();
         state.phase = "error";
         state.error = ERROR_MESSAGE;
+        state.errorHint = (e && e.hint) || null; // 선생님용 원인 안내(core/llm.js가 붙임)
         if (root && root.console) root.console.warn("[모르는 친구] AI 호출 실패:", e && e.message);
       }
       return snapshot();
@@ -343,6 +345,13 @@
       },
 
       async finishNow() {
+        // 오류 화면에서 누르면 AI를 다시 부르지 않고 기본 한마디로 끝냅니다. 표시가 없는 마지막 답은 "함께 더 알아봐요"로 둡니다.
+        if (state.phase === "error") {
+          const t = lastTurn();
+          if (t && !t.mark) t.mark = "together";
+          Object.assign(state, { ...DEFAULT_FINISH, question: null, kind: null, reaction: "", misconception: null, phase: "done", error: null, errorHint: null });
+          return snapshot();
+        }
         if (state.phase !== "asking") return snapshot();
         return run(() => doFinish(false));
       },

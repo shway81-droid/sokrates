@@ -319,3 +319,18 @@ test("in counter mode, a hold after a real answer is not asked again", async () 
   assert.equal((await s.submitAnswer("그래도 1953년에 끝났어요")).verdict, "hold");
   assert.equal(fake.calls.length, 2);
 });
+
+// ---- 1순위 보완(2026-12-11) ----
+test("a verdict 'none' at the verdict stage is asked again instead of breaking the result screen", async () => {
+  const { fake, s } = make([CHECK, V("none"), V("revisit")]);
+  await s.submitItems(three);
+  const st = await s.submitAnswer("아, 싸움만 멈춘 거네요.");
+  assert.equal(fake.calls.length, 3); assert.equal(st.phase, "done"); assert.equal(st.verdict, "revisit");
+});
+test("finishNow on the error screen ends with the default summary without calling the AI", async () => {
+  const { fake, s } = make([CHECK, new Error("network")]);
+  await s.submitItems(three);
+  assert.equal((await s.submitAnswer("몰라요")).phase, "error");
+  const st = await s.finishNow();
+  assert.equal(fake.calls.length, 2); assert.equal(st.phase, "done"); assert.equal(st.verdict, "hold"); assert.equal(st.turns.length, 1);
+});

@@ -65,7 +65,7 @@
         parts.push(...P.answerArea(kit, { send: (a) => s.submitAnswer(a), finish: () => s.finishNow() }));
         P.say(kit, `talk:${st.turns.length}`, [st.question], WHO);
       }
-      if (st.phase === "error") parts.push(...P.errorArea(kit));
+      if (st.phase === "error") parts.push(...P.errorArea(kit, { finish: true }));
 
       return el("section", { class: "stack" }, parts);
     },

@@ -393,6 +393,7 @@
       lastAction = action;
       state.phase = "waiting";
       state.error = null;
+      state.errorHint = null;
       try {
         await action();
         if (state.phase === "waiting") state.phase = "asking"; // action이 끝내기(done)로 정했으면 그대로 둡니다
@@ -400,6 +401,7 @@
         if (e === CANCELLED) return snapshot();
         state.phase = "error";
         state.error = ERROR_MESSAGE;
+        state.errorHint = (e && e.hint) || null; // 선생님용 원인 안내(core/llm.js가 붙임)
         if (root && root.console) root.console.warn("[오답 탐정] AI 호출 실패:", e && e.message);
       }
       return snapshot();

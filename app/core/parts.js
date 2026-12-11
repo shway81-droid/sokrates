@@ -133,11 +133,18 @@
     return b;
   }
 
-  function errorArea(kit) {
+  // 오류 화면. finish를 주면 [바로 정리하기]도 둡니다(AI 없이 기본 정리로 끝내 학생 글과 문답을 결과에 남김).
+  // errorHint는 선생님용 원인 안내입니다(키 오류·사용 한도·서버 붐빔·연결 끊김).
+  function errorArea(kit, { finish = false } = {}) {
+    const st = kit.session.getState();
     return [
-      el("div", { class: "error-box", role: "alert", text: kit.session.getState().error }),
+      el("div", { class: "error-box", role: "alert" }, [
+        el("div", { text: st.error }),
+        st.errorHint ? el("div", { class: "error-hint", text: st.errorHint }) : null,
+      ]),
       el("div", { class: "row end" }, [
         el("button", { class: "btn secondary", type: "button", text: "설정 확인", onclick: kit.openSettings }),
+        finish ? el("button", { class: "btn secondary", type: "button", text: "바로 정리하기", onclick: () => kit.act(kit.session.finishNow()) }) : null,
         el("button", { class: "btn", type: "button", text: "다시 시도", "data-autofocus": true, onclick: () => kit.act(kit.session.retry()) }),
       ]),
     ];

@@ -410,3 +410,21 @@ test("prompt: calm reaction to jokes, mixup only from what the student said", ()
   for (const w of ["재미있는 얘기네요", "장난", "학생이 말하지 않은 화제", "쌀"])
     assert.ok(F.SYSTEM_PROMPT.includes(w), w);
 });
+
+// ---- 1순위 보완(2026-12-11): 오류 화면에서 [바로 정리하기] ----
+test("finishNow on the error screen ends locally, keeps the turns and marks the unmarked last answer together", async () => {
+  const { fake, s } = make([Q1, new Error("529 overloaded")]);
+  await s.submitExplanation(EXPLAIN);
+  const err = await s.submitAnswer("군인도 다치고 보통 사람도 다쳤어요.");
+  assert.equal(err.phase, "error");
+  const st = await s.finishNow();
+  assert.equal(fake.calls.length, 2); assert.equal(st.phase, "done"); assert.equal(st.error, null);
+  assert.equal(st.turns.length, 1); assert.equal(st.turns[0].mark, "together");
+  assert.equal(st.thanks, F.DEFAULT_FINISH.thanks); assert.equal(st.nextQuestion, F.DEFAULT_FINISH.nextQuestion);
+});
+test("an AI error carries the teacher hint into the state", async () => {
+  const e = Object.assign(new Error("401"), { hint: "API 키가 맞지 않아요." });
+  const { s } = make([e]);
+  const st = await s.submitExplanation(EXPLAIN);
+  assert.equal(st.phase, "error"); assert.equal(st.errorHint, "API 키가 맞지 않아요.");
+});

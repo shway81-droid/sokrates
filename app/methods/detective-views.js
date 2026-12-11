@@ -78,7 +78,7 @@
 
       if (st.phase === "waiting") parts.push(P.thinkingCard(WHO, dots()));
       // 오류 화면에서도 그때까지 한 것을 결과로 남기고 끝낼 수 있게 합니다.
-      if (st.phase === "error") parts.push(...P.errorArea(kit), el("div", { class: "row end" }, [finishBtn(kit)]));
+      if (st.phase === "error") parts.push(...P.errorArea(kit, { finish: true }));
       // 소리로 읽는 열쇠: 문제 번호와 지금까지 잘못 누른 수로 차례를 가립니다(카드를 눌러 다시 그려도 다시 읽지 않음).
       const taps = r ? r.wrongTaps.length : 0;
       if (st.phase === "asking" && st.step === "pick") {

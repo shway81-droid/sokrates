@@ -151,7 +151,7 @@
   function toast(msg) {
     const t = el("div", { class: "toast", role: "status", text: msg });
     document.body.append(t);
-    setTimeout(() => t.remove(), 1800);
+    setTimeout(() => t.remove(), Math.max(1800, String(msg).length * 90)); // 긴 안내(키 오류 까닭 등)는 더 오래 보입니다
   }
 
   // ---------- 공통 화면 ----------
@@ -167,13 +167,25 @@
       const effort = el("select", { id: "effort" }, L.EFFORTS.map((v) =>
         el("option", { value: v, selected: v === s.effort, text: EFFORT_LABEL[v] })));
 
-      function save() {
+      async function save() {
         const typed = key.value.trim();
         if (!keyless && !typed && !s.apiKey) { key.focus(); toast("API 키를 넣어 주세요"); return; }
+        // 새 키는 아주 짧은 호출로 먼저 확인합니다. 키가 틀렸으면 저장하지 않고, 연결 문제면 저장하되 알려 줍니다.
+        let note = "저장했어요";
+        if (!keyless && typed && L.testKey) {
+          saveBtn.disabled = true;
+          saveBtn.textContent = "키 확인 중…";
+          const r = await L.testKey(typed, model.value);
+          saveBtn.disabled = false;
+          saveBtn.textContent = "저장";
+          if (!r.ok && r.badKey) { key.focus(); toast(r.hint || "API 키가 맞지 않아요"); return; }
+          if (!r.ok) note = `저장했어요. 다만 지금은 연결을 확인하지 못했어요${r.hint ? `: ${r.hint}` : ""}`;
+        }
         L.saveSettings({ apiKey: typed || null, model: model.value, effort: effort.value });
-        toast("저장했어요");
-        backFromSettings();
+        toast(note);
+        if (app.view === "settings") backFromSettings();
       }
+      const saveBtn = el("button", { class: "btn", type: "button", text: "저장", onclick: save });
       return el("section", { class: "stack" }, [
         el("h1", { text: "설정" }),
         el("div", { class: "card stack" }, [
@@ -188,7 +200,7 @@
             !keyless && s.apiKey && el("button", { class: "btn quiet", type: "button", text: "키 지우기",
               onclick: () => { L.clearKey(); toast("키를 지웠어요"); show("settings"); } }),
             (keyless || s.apiKey) && el("button", { class: "btn secondary", type: "button", text: "닫기", onclick: backFromSettings }),
-            el("button", { class: "btn", type: "button", text: "저장", onclick: save }),
+            saveBtn,
           ]),
         ]),
       ]);

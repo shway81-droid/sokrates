@@ -30,3 +30,16 @@ test("client gives up a hung request quickly", () => {
   assert.equal(o.apiKey, "k"); assert.equal(o.dangerouslyAllowBrowser, true);
   assert.ok(o.timeout <= 45000, "timeout"); assert.ok(o.maxRetries <= 1, "maxRetries");
 });
+
+// ---- 1순위 보완(2026-12-11): 선생님용 오류 원인 안내 ----
+test("describeError turns API errors into teacher actions", () => {
+  assert.match(L.describeError({ status: 401 }), /API 키/);
+  assert.match(L.describeError({ status: 429 }), /한도/);
+  assert.match(L.describeError({ status: 529 }), /붐벼/);
+  assert.match(L.describeError({ name: "APIError", message: "Overloaded" }), /붐벼/);
+  assert.match(L.describeError({ status: 500 }), /서버/);
+  assert.match(L.describeError({ sdkLoad: true, message: "Failed to fetch dynamically imported module" }), /jsdelivr/);
+  assert.match(L.describeError({ name: "APIConnectionTimeoutError", message: "Request timed out." }), /오래/);
+  assert.match(L.describeError({ name: "APIConnectionError", message: "Connection error." }), /인터넷/);
+  assert.equal(L.describeError(new Error("AI 응답에 글이 없습니다")), null);
+});
