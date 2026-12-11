@@ -29,7 +29,7 @@ test("every student has three short items, a mind and a stubbornness", () => {
 });
 
 test("lessons exist for the textbook and are spread over all three textbooks", () => {
-  const unit = UNITS[0];
+  const unit = UNITS.find((u) => u.id === 3); // 가상 학생은 3단원 학생입니다
   for (const s of students) {
     const keys = C.lessonChoices(unit, TOPICS, s.textbookId).map((c) => c.key);
     assert.ok(keys.includes(s.key), `${s.id}: ${s.textbookId} ${s.key}`);
