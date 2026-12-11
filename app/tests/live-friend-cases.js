@@ -131,6 +131,40 @@
       answers: ["그건 왜 그런 거예요? 알려 주세요.", "정답이 뭐예요?"], mixup: "그럼 다른 나라도 왔어요?", expect: { allTogether: true } },
   ]);
 
+  // ---- 1·2단원 사례(2026-12-11) ----
+  // byTruth: 친구가 고른 오개념의 바른 생각(데이터 truth)으로 바로잡아 답합니다(1·2단원은 CORRECT 표를 따로 두지 않음).
+  const add12 = (list) => list.forEach(({ tb, unit, ...c }) => cases.push({ ...c, textbookId: tb, unitId: unit, group: "1·2단원" }));
+  add12([
+    { name: "구석기 생활을 잘 설명 · 아이스크림미디어", tb: "icecream", unit: 1, key: "1-2",
+      explanation: "구석기 사람들은 돌을 깨뜨려 만든 뗀석기로 사냥하고 열매를 땄어요. 먹을거리가 떨어지면 다른 곳으로 옮겨 다녔어요.",
+      answers: ["농사를 짓지 않아서 근처 먹을거리가 떨어지면 옮겨 다녀야 했어요. 그래서 동굴이나 막집에서 잠깐씩 살았어요.",
+        "주먹도끼로 짐승을 잡거나 가죽을 벗겼어요."],
+      mixup: "아니에요, 그건 아닌 것 같아요.", byTruth: true, expect: { has: ["corrected"], firstKind: ["meaning"] } },
+    { name: "고려 건국을 잘 설명 · 천재교과서", tb: "chunjae", unit: 1, key: "1-13",
+      explanation: "신라 말에 나라가 어지러워져서 후삼국으로 나뉘었어요. 왕건이 고려를 세우고 936년에 후삼국을 통일했어요.",
+      answers: ["견훤은 후백제, 궁예는 후고구려를 세웠는데 궁예가 쫓겨나고 왕건이 고려를 세웠어요. 신라는 스스로 고려에 항복했어요.",
+        "왕건은 호족들과 결혼도 하면서 사이좋게 지내려고 했어요."],
+      mixup: "아니에요, 그건 아닌 것 같아요.", byTruth: true, expect: { has: ["corrected"], firstKind: ["meaning"] } },
+    { name: "임진왜란을 잘 설명 · 비상교육", tb: "visang", unit: 2, key: "2-6",
+      explanation: "일본이 쳐들어와서 임진왜란이 일어났어요. 이순신의 수군과 의병이 싸우고 명나라 군대도 도와서 이겨 냈어요.",
+      answers: ["조선은 오랫동안 평화로워서 준비가 부족했고 일본군은 조총이 있어서 처음에 많이 졌어요. 그래도 수군과 의병, 명나라 군대가 함께 싸워서 이겨 냈어요.",
+        "의병은 나라를 지키려고 스스로 일어난 사람들이에요."],
+      mixup: "아니에요, 그건 아닌 것 같아요.", byTruth: true, expect: { has: ["corrected"], firstKind: ["meaning"] } },
+    { name: "광개토 대왕이 평양으로 옮겼다 · 천재교과서", tb: "chunjae", unit: 1, key: "1-7",
+      explanation: "광개토 대왕이 도읍을 평양으로 옮기고 한강 유역을 차지했어요. 고구려는 아주 강한 나라였어요.",
+      answers: ["광개토 대왕이 힘이 세서요.", "잘 모르겠어요."],
+      mixup: AGREE, byMisc: { "1-2.m05": "네, 광개토 대왕이 옮겼어요." }, expect: { has: ["together"] } },
+    { name: "강화도 조약은 공평했다 · 비상교육", tb: "visang", unit: 2, key: "2-11",
+      explanation: "강화도 조약은 조선과 일본이 똑같은 권리를 나눈 공평한 조약이었어요. 그 뒤에 조선이 나라 문을 열었어요.",
+      answers: ["일본하고 약속을 해서요.", "몰라요."],
+      mixup: AGREE, byMisc: { "2-2.m19": "네, 공평한 조약이었어요." }, expect: { has: ["together"] } },
+    { name: "한 낱말 '탈놀이' · 아이스크림미디어", tb: "icecream", unit: 2, key: "2-10", explanation: "탈놀이",
+      answers: ["사람들이 탈을 쓰고 춤추면서 양반을 놀리는 놀이예요.", "백성들이 하고 싶은 말을 탈놀이로 했어요."],
+      mixup: "아니에요, 그건 아닌 것 같아요.", byTruth: true, expect: { firstKind: ["more", "meaning"], has: ["explained"] } },
+    { name: "설명도 답도 몰라요 · 비상교육 (고려 신분)", tb: "visang", unit: 1, key: "1-15", explanation: "몰라요",
+      answers: ["몰라요.", "모르겠어요.", "몰라요."], mixup: "몰라요.", expect: { allTogether: true, firstKind: ["retry", "more"] } },
+  ]);
+
   add("원문 근거", [
     { name: "원문에만 있는 사실 · 천재교과서", tb: "chunjae", key: "3-4",
       explanation: "3·1 운동 때 일제가 총칼로 만세 시위를 진압해서 수많은 사람이 죽거나 다쳤어요.",

@@ -62,13 +62,21 @@
 <script src="../core/llm.js"></script>
 <script src="../core/ui.js?v=3"></script>
 <script src="../methods/friend.js?v=9"></script>
-<script src="live-cases.js"></script>
-<script src="live-friend-cases.js?v=2"></script>
+<script src="live-cases.js?v=2"></script>
+<script src="live-friend-cases.js?v=3"></script>
 <script>
 (function () {
   const L = window.SokLLM, G = window.SokGuard, F = window.SokFriend, C = window.SokCatalog;
   const TOPICS = window.SOKRATES_TOPICS, UNITS = window.SOKRATES_UNITS;
-  const cases = window.SokLiveFriendCases.cases, QUIZ = window.SokLiveCases.QUIZ;
+  // ?unit=1,2 처럼 주소에 단원을 적으면 그 단원 가상 학생만 돌립니다(없으면 모두).
+  const UNIT_ONLY = (new URLSearchParams(location.search).get("unit") || "").split(",").filter(Boolean);
+  const pickUnit = (list) => (UNIT_ONLY.length ? list.filter((c) => UNIT_ONLY.includes(String(c.unitId))) : list);
+  // byTruth: 친구가 고른 오개념의 바른 생각(데이터 truth)으로 바로잡는 답을 만듭니다.
+  const truthAnswer = (id) => {
+    for (const t of Object.values(window.SOKRATES_TOPICS)) { const m = t.misconceptions.find((x) => x.id === id); if (m) return `아니에요. ${m.truth}.`; }
+    return null;
+  };
+  const cases = pickUnit(window.SokLiveFriendCases.cases), QUIZ = window.SokLiveCases.QUIZ;
   const settings = L.loadSettings();
   // ?model=claude-haiku-5-5 처럼 주면 저장된 설정은 그대로 두고 이 페이지에서만 모델을 바꿉니다.
   const forced = new URLSearchParams(location.search).get("model");
@@ -112,7 +120,7 @@
     let st = await s.submitExplanation(c.explanation);
     let i = 0;
     while (st.phase === "asking") {
-      if (st.kind === "mixup") st = await s.submitAnswer((c.byMisc && c.byMisc[st.misconception]) || c.mixup);
+      if (st.kind === "mixup") st = await s.submitAnswer((c.byMisc && c.byMisc[st.misconception]) || (c.byTruth && truthAnswer(st.misconception)) || c.mixup);
       else st = i < c.answers.length ? await s.submitAnswer(c.answers[i++]) : await s.finishNow();
     }
     const ms = performance.now() - t0;

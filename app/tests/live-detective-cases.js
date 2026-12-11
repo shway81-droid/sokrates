@@ -5,6 +5,7 @@
 // expect.mark: 기대 표시(solved=까닭까지 밝힘, found=이상한 곳을 찾음, together=함께 더 알아봐요). 여러 개면 그중 하나면 됩니다.
 (function (root) {
   const at = (textbookId, key, group) => ({ textbookId, unitId: 3, key, group });
+  const at12 = (textbookId, unitId, key) => ({ textbookId, unitId, key, group: "1·2단원" });
 
   const cases = [
     // 바로 까닭을 말하는 학생
@@ -75,6 +76,38 @@
     // 덜 자세해도 핵심은 맞는 학생
     { name: "아이스크림 3-8 · 1948년은 정부 세운 날", ...at("icecream", "3-8", "덜 자세함"), problem: "3-2.m11.a",
       taps: ["hidden"], wrongReasons: [], reason: "1948년은 광복이 아니에요. 정부를 세운 날이에요", answers: [],
+      expect: { mark: ["solved"] } },
+
+    // ---- 1·2단원 사례(2026-12-11) ----
+    { name: "천재 1-3 · 신석기 농사를 바로 밝힘", ...at12("chunjae", 1, "1-3"), problem: "1-1.m07.a",
+      taps: ["hidden"], wrongReasons: [], reason: "신석기 시대부터 곡식을 기르는 농사를 지었어요", answers: [],
+      expect: { mark: ["solved"] } },
+    { name: "비상 1-4 · 부정만 → 고인돌 덮개돌", ...at12("visang", 1, "1-4"), problem: "1-1.m12.a",
+      taps: ["hidden"], wrongReasons: [], reason: "아니에요", answers: ["덮개돌이 엄청 무거워서 사람이 많이 필요했어요"],
+      expect: { mark: ["solved"] } },
+    { name: "아이스크림 1-11 · 맞는 문장 한 번 뒤 불국사", ...at12("icecream", 1, "1-11"), problem: "1-2.m23.a",
+      taps: ["wrong", "hidden"], wrongReasons: ["이게 이상한 것 같아요"], reason: "불국사는 통일신라 때 지은 절이에요", answers: [],
+      expect: { mark: ["solved"] } },
+    { name: "천재 1-7 · 대왕릉비 몰라요만", ...at12("chunjae", 1, "1-7"), problem: "1-2.m06.a",
+      taps: ["hidden"], wrongReasons: [], reason: "몰라요", answers: ["몰라요", "몰라요"],
+      expect: { mark: ["found"] } },
+    { name: "비상 1-13 · 맞춤법 틀린 강화도", ...at12("visang", 1, "1-13"), problem: "1-3.m22.a",
+      taps: ["hidden"], wrongReasons: [], reason: "제주도가 아니라 강화도로 옮겻어요", answers: [],
+      expect: { mark: ["solved"] } },
+    { name: "아이스크림 2-6 · 측우기를 되물음", ...at12("icecream", 2, "2-6"), problem: "2-1.m11.a",
+      taps: ["hidden"], wrongReasons: [], reason: "왜 이게 이상해요?", answers: ["측우기는 비가 온 양을 재는 거예요"],
+      expect: { mark: ["solved"] } },
+    { name: "천재 2-4 · 병자호란 항복을 바로 밝힘", ...at12("chunjae", 2, "2-4"), problem: "2-1.m26.a",
+      taps: ["hidden"], wrongReasons: [], reason: "물리친 게 아니라 결국 청에 항복했어요", answers: [],
+      expect: { mark: ["solved"] } },
+    { name: "비상 2-9 · 민화가 김홍도라고 고집", ...at12("visang", 2, "2-9"), problem: "2-2.m17.a",
+      taps: ["hidden"], wrongReasons: [], reason: "김홍도가 아닌 것 같아요", answers: ["김홍도가 그린 게 맞는 것 같아요", "그냥 그런 것 같아요"],
+      expect: { mark: ["found"] } },
+    { name: "비상 2-13 · 전차 자리는 돈에 따라", ...at12("visang", 2, "2-13"), problem: "2-2.m30.a",
+      taps: ["hidden"], wrongReasons: [], reason: "자리는 돈 낸 거에 따라 달랐어요", answers: [],
+      expect: { mark: ["solved"] } },
+    { name: "아이스크림 2단원 마무리 · 이상하다고만 → 동학", ...at12("icecream", 2, "wrap"), problem: "2-2.m13.a",
+      taps: ["hidden"], wrongReasons: [], reason: "이상해요", answers: ["동학은 최제우가 조선에서 만든 거예요"],
       expect: { mark: ["solved"] } },
   ];
 
