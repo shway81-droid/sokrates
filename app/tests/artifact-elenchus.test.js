@@ -334,3 +334,22 @@ test("finishNow on the error screen ends with the default summary without callin
   const st = await s.finishNow();
   assert.equal(fake.calls.length, 2); assert.equal(st.phase, "done"); assert.equal(st.verdict, "hold"); assert.equal(st.turns.length, 1);
 });
+test("question rules match the web version: leading questions are flagged, hypotheses are not quizzes", () => {
+  assert.ok(E.lint.questionProblem("1953년에는 싸움만 멈춘 것 아닐까요?"));
+  assert.ok(E.lint.questionProblem("군인 말고 다른 사람도 다치지 않았을까요?"));
+  assert.ok(E.lint.questionProblem("그럼 이봉창은 어느 도시에서 폭탄을 던졌을까요?"));
+  assert.equal(E.lint.questionProblem("양반이 농사로 바빴다면 과거 공부는 언제 했을까요?"), null);
+  assert.equal(E.lint.questionProblem("싸우지 않은 사람은 전쟁에서 다치지 않을까요?"), null);
+});
+test("if the re-asked answer is broken, the first answer that only broke a principle is kept", async () => {
+  const leading = { ...CHECK, question: "1953년에는 싸움만 멈춘 것 아닐까요?" };
+  const { fake, s } = make([leading, { stage: "check" }]);
+  const st = await s.submitItems(three);
+  assert.equal(fake.calls.length, 2); assert.equal(st.question, leading.question);
+  assert.deepEqual(st.checks, CHECK.checks); assert.equal(st.fallbacks, 0);
+});
+test("an AI error's hint reaches the state", async () => {
+  const { s } = make([Object.assign(new Error("x"), { hint: "Claude 사용을 허용해야 AI가 답할 수 있어요." })]);
+  const st = await s.submitItems(three);
+  assert.equal(st.phase, "error"); assert.match(st.errorHint, /허용/);
+});

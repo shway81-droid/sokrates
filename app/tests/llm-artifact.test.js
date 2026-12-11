@@ -71,3 +71,13 @@ test("call gives a Korean message when sampling is unavailable or refused", asyn
     async () => ({ json: async () => { throw { code: "not_granted", message: "no" }; } }));
   await assert.rejects(refused.call({ system: "S", messages: [{ role: "user", content: "U" }], schema }), /허용/);
 });
+
+// ---- 2026-12-11: 오류 까닭이 선생님용 안내(hint)로 화면까지 갑니다 ----
+test("errors carry the cause as a hint for the error screen", async () => {
+  const limited = A.createClaudeLLM({ model: "claude-haiku-5-5", effort: "low" },
+    async () => ({ json: async () => { throw { code: "rate_limited" }; } }));
+  const e = await limited.call({ system: "S", messages: [{ role: "user", content: "U" }], schema }).catch((x) => x);
+  assert.match(e.hint, /너무 자주/);
+  const none = A.createClaudeLLM({ model: "claude-haiku-5-5", effort: "low" }, async () => null);
+  assert.match((await none.call({ system: "S", messages: [{ role: "user", content: "U" }], schema }).catch((x) => x)).hint, /로그인/);
+});

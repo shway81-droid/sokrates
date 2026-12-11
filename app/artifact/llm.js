@@ -80,7 +80,9 @@
     invalid_json: "AI 응답을 읽지 못했어요. 다시 해 주세요.",
     shape: "AI 응답 모양이 맞지 않았어요. 다시 해 주세요.",
   };
-  const toError = (e) => new Error(MESSAGES[e && e.code] || `AI를 부르다 문제가 생겼어요${e && e.code ? ` (${e.code})` : ""}. 다시 해 주세요.`);
+  // 학생 화면의 문구(ERROR_MESSAGE)는 방법마다 같고, 이 까닭은 hint로 오류 상자 아래에 선생님용으로 보입니다.
+  const withHint = (msg) => Object.assign(new Error(msg), { hint: msg });
+  const toError = (e) => withHint(MESSAGES[e && e.code] || `AI를 부르다 문제가 생겼어요${e && e.code ? ` (${e.code})` : ""}. 다시 해 주세요.`);
 
   const useSample = () => (root.claude && root.claude.use ? root.claude.use("sample") : Promise.resolve(null));
 
@@ -88,7 +90,7 @@
     return {
       async call(req) {
         const sample = await getSample();
-        if (!sample) throw new Error(MESSAGES.unavailable);
+        if (!sample) throw withHint(MESSAGES.unavailable);
         const opts = optionsFor(settings);
         const input = buildInput(req);
         let out;
@@ -97,7 +99,7 @@
         if (!problem) return out;
         const again = [...input, { role: "user", content: `[앞 응답이 형식 검사에 걸렸어요: ${problem}] 같은 내용으로 형식만 고쳐 JSON 하나만 다시 내세요.` }];
         try { out = await sample.json(again, opts); } catch (e) { throw toError(e); }
-        if (validate(out, req.schema)) throw new Error(MESSAGES.shape);
+        if (validate(out, req.schema)) throw withHint(MESSAGES.shape);
         return out;
       },
     };
