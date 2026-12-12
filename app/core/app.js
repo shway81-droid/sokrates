@@ -166,6 +166,8 @@
         el("option", { value: m, selected: m === s.model, text: MODEL_LABEL[m] || m })));
       const effort = el("select", { id: "effort" }, L.EFFORTS.map((v) =>
         el("option", { value: v, selected: v === s.effort, text: EFFORT_LABEL[v] })));
+      // 여러 사람이 쓰는 PC용: 키를 이 창에만 두어, 탭·창을 닫으면 브라우저가 지웁니다.
+      const forget = el("input", { type: "checkbox", id: "forget-key", checked: !!s.forgetOnClose });
 
       async function save() {
         const typed = key.value.trim();
@@ -181,7 +183,7 @@
           if (!r.ok && r.badKey) { key.focus(); toast(r.hint || "API 키가 맞지 않아요"); return; }
           if (!r.ok) note = `저장했어요. 다만 지금은 연결을 확인하지 못했어요${r.hint ? `: ${r.hint}` : ""}`;
         }
-        L.saveSettings({ apiKey: typed || null, model: model.value, effort: effort.value });
+        L.saveSettings({ apiKey: typed || null, model: model.value, effort: effort.value, forgetOnClose: forget.checked });
         toast(note);
         if (app.view === "settings") backFromSettings();
       }
@@ -191,8 +193,12 @@
         el("div", { class: "card stack" }, [
           keyless
             ? el("div", { class: "hint", text: "이 화면은 지금 로그인한 Claude 계정으로 AI를 불러요. 처음 부를 때 허용 창이 한 번 떠요." })
-            : el("label", { class: "field" }, [el("span", { text: "Claude API 키" }), key,
-              el("div", { class: "hint", text: "키는 이 PC의 브라우저에만 저장돼요. 여러 사람이 쓰는 PC라면 수업 뒤에 [키 지우기]를 눌러 주세요." })]),
+            : el("div", { class: "stack tight" }, [
+              el("label", { class: "field" }, [el("span", { text: "Claude API 키" }), key,
+                el("div", { class: "hint", text: "키는 이 PC의 브라우저에만 저장되고, Anthropic에만 보내져요." })]),
+              el("label", { class: "check-row" }, [forget, el("span", { text: "창을 닫으면 키 지우기" })]),
+              el("div", { class: "hint", text: "여러 사람이 쓰는 PC라면 켜 두세요. 켜면 새로 고쳐도 남지만, 탭이나 창을 닫으면 지워져요. 끄면 [키 지우기]를 누를 때까지 남아요." }),
+            ]),
           el("label", { class: "field" }, [el("span", { text: "AI 모델" }), model]),
           el("label", { class: "field" }, [el("span", { text: "생각하는 정도" }), effort,
             el("div", { class: "hint", text: "낮을수록 답이 빨라요. 교실에서는 '낮음'을 권해요." })]),
