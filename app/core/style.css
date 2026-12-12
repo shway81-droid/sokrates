@@ -79,6 +79,9 @@ h1 { font-size: 1.5rem; margin: 0 0 24px; line-height: 1.3; }
 label.field { display: block; }
 label.field > span { display: block; font-weight: 700; margin-bottom: 8px; }
 .hint { font-size: 24px; color: var(--ink-soft); margin-top: 8px; }
+.stack.tight > * + * { margin-top: 12px; }
+label.check-row { display: flex; align-items: center; gap: 12px; font-weight: 700; cursor: pointer; }
+label.check-row input[type=checkbox] { width: 28px; height: 28px; accent-color: var(--accent); flex: none; }
 input[type=password], input[type=text], select, textarea {
   width: 100%; padding: 14px 20px; border: 2px solid #c9cfd8; border-radius: 14px; background: #fff;
 }
